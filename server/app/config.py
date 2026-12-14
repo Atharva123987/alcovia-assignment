@@ -1,0 +1,23 @@
+"""Configuration from environment variables (and a gitignored .env). Never logs secrets."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+_here = Path(__file__).resolve().parent.parent
+for _p in (_here / ".env", _here.parent / ".env"):  # server/.env, then repo-root .env; real env vars win
+    load_dotenv(_p, override=False)
+
+DEFAULT_MONGODB_URI = "mongodb://localhost:27017/alcovia"
+
+
+def mongodb_uri() -> str:
+    return os.environ.get("MONGODB_URI") or DEFAULT_MONGODB_URI
+
+
+def admin_password() -> str:
+    return os.environ.get("ADMIN_PASSWORD") or "admin"  # documented dev default; set a real one in .env
+
+
+def openrouter_key() -> str:
+    return os.environ.get("OPENROUTER_API_KEY", "")  # never print/log this
