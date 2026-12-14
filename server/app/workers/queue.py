@@ -77,3 +77,11 @@ def mark_error(job: dict, error: str) -> str:
         {"_id": job["_id"], "lease_token": job["lease_token"]},
         {"$set": update, "$unset": {"lease_until": "", "lease_token": ""}})
     return update["status"]
+
+
+def reschedule(job: dict, run_at: datetime) -> None:
+    """Handler asked to run again later (not a failure): back to pending, attempts reset."""
+    get_db().jobs.update_one(
+        {"_id": job["_id"], "lease_token": job["lease_token"]},
+        {"$set": {"status": "pending", "run_at": run_at, "attempts": 0},
+         "$unset": {"lease_until": "", "lease_token": ""}})

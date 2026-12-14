@@ -2,6 +2,7 @@
 from pymongo.database import Database
 
 from ..core.timeutil import now
+from ..services.templates import DEFAULT_TEMPLATES
 
 DEFAULT_SETTINGS = {
     "reminder_interval_hours": 4,
@@ -21,4 +22,6 @@ def seed(db: Database) -> None:
     """Upserts with $setOnInsert: running it any number of times never duplicates or overwrites edits."""
     for cro in SEED_CROS:
         db.cros.update_one({"code": cro["code"]}, {"$setOnInsert": {**cro, "created_at": now()}}, upsert=True)
+    for key, body in DEFAULT_TEMPLATES.items():  # admin edits survive restarts ($setOnInsert)
+        db.templates.update_one({"key": key}, {"$setOnInsert": {"key": key, "body": body}}, upsert=True)
     db.settings.update_one({"_id": "config"}, {"$setOnInsert": DEFAULT_SETTINGS}, upsert=True)

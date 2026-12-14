@@ -15,7 +15,7 @@ def test_all_collections_get_expected_indexes(database):
     ("jobs", {"dedupe_key": "send_link:1"}),
     ("notifications", {"idempotency_key": "k1"}),
     ("onboarding_links", {"token_hash": "h1"}),
-    ("templates", {"key": "link"}),
+    ("templates", {"key": "custom_x"}),
     ("question_nodes", {"key": "q1"}),
     ("answers", {"student_id": "s1", "question_key": "q1"}),
     ("cros", {"code": "cro_1"}),  # seeded already -> duplicate
@@ -32,7 +32,7 @@ def test_duplicate_insert_into_unique_index_is_rejected(database, coll, doc):
     ("jobs", {"dedupe_key": "send_link:1"}),
     ("notifications", {"idempotency_key": "k1"}),
     ("onboarding_links", {"token_hash": "h1"}),
-    ("templates", {"key": "link"}),
+    ("templates", {"key": "custom_x"}),
     ("question_nodes", {"key": "q1"}),
     ("answers", {"student_id": "s1", "question_key": "q1"}),
     ("cros", {"code": "cro_1"}),  # seeded already -> duplicate

@@ -29,3 +29,8 @@ def worker_enabled() -> bool:
 
 def worker_interval_seconds() -> float:
     return float(os.environ.get("WORKER_INTERVAL_SECONDS", "3"))
+
+
+def webhook_secret() -> str:
+    """HMAC secret shared with the (mock) payment provider. Dev default only; set a real one in .env."""
+    return os.environ.get("RAZORPAY_WEBHOOK_SECRET") or "dev_webhook_secret"

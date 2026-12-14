@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Trial granted{% endblock %}
+{% block body %}
+<h2>{% if already %}Already granted{% else %}Trial granted{% endif %}</h2>
+<p>{% if already %}This request was already processed; nothing new was created.{% else %}The onboarding flow has started.{% endif %}</p>
+<ul>
+  <li>Student: {{ student.student_name }}</li>
+  <li>Parent: {{ student.parent_name }} ({{ student.parent_phone or "no phone" }} / {{ student.parent_email or "no email" }})</li>
+  <li>Student id: <code>{{ student._id }}</code></li>
+</ul>
+<p><a href="/admin/trials/new">Grant another trial</a></p>
+{% endblock %}

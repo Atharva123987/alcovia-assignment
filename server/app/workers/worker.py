@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import traceback
+from datetime import datetime
 
 from ..core.config import worker_interval_seconds
 from . import queue
@@ -24,8 +25,11 @@ def tick(worker_id: str = WORKER_ID, max_jobs: int = MAX_JOBS_PER_TICK) -> int:
             handler = HANDLERS.get(job["type"])
             if handler is None:
                 raise LookupError(f"no handler registered for job type '{job['type']}'")
-            handler(job)
-            queue.mark_done(job)
+            again = handler(job)
+            if isinstance(again, datetime):  # handler wants another go later (e.g. retry backoff)
+                queue.reschedule(job, again)
+            else:
+                queue.mark_done(job)
         except Exception as e:  # handler failures are recorded, never swallowed silently
             status = queue.mark_error(job, f"{type(e).__name__}: {e}")
             log.warning("job %s (%s) attempt %s -> %s: %s", job["dedupe_key"], job["type"], job["attempts"], status, e)
