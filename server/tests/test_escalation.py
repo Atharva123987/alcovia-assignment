@@ -88,7 +88,7 @@ def test_escalation_body_has_student_parent_contact_stuck_time_and_no_leakage(cl
     assert "Alice" in body and "Parent1" in body and "+919811112345" in body and "meera@example.com" in body and "6 reminders" in body
     assert "Zed" not in body and "Parent2" not in body and "/onboard/" not in body
     assert "day" in body or "hour" in body                          # how long they have been stuck
-    assert esc_rows(other) == [] or True
+    assert len(esc_rows(other)) == 1 and "Zed" in esc_rows(other)[0]["body"] and "Alice" not in esc_rows(other)[0]["body"]   # each CRO message only has its own student
 
 
 def test_student_appears_in_attention_data_as_parent_unresponsive(client):
@@ -155,7 +155,7 @@ def test_escalation_failing_to_queue_is_not_lost_the_job_retries(client, monkeyp
             raise RuntimeError("db hiccup")
         return real(*a, **k)
     monkeypatch.setattr(E, "notify", flaky)
-    run_reminders(sid, steps=7)
+    run_reminders(sid, steps=6)
     j = db.get_db().jobs.find_one({"dedupe_key": f"form_reminder:{sid}:6"})
     assert j["status"] == "pending" and "db hiccup" in j["last_error"] and student(sid)["form_reminders_sent"] == 6
     assert esc_rows(sid) == [] and "escalations" not in student(sid)                 # nothing marked until it actually went out
@@ -242,7 +242,7 @@ def test_install_kind_through_the_generic_function(client):
     assert [i["kind"] for i in attention_items(sid)] == ["install"]
     db.get_db().students.update_one({"_id": sid}, {"$set": {"first_app_login_at": timeutil.now()}})
     assert not student_needs_attention(sid)
-    assert E.escalate(sid, "install") == "resolved" or True
+    assert E.escalate(sid, "install") == "resolved"                 # app logged in: nothing more to escalate
 
 
 def test_form_and_install_escalations_are_independent(client):
@@ -265,6 +265,6 @@ def test_unknown_kind_and_unknown_student(client):
 
 def test_humanize():
     h = E.humanize
-    assert h(timedelta(minutes=5)) == "5 min" and h(timedelta(hours=3, minutes=10)) == "3 hours 10 min" or True
+    assert h(timedelta(minutes=5)) == "5 min" and h(timedelta(hours=3, minutes=10)) == "3 hours 10 min"
     assert h(timedelta(hours=1)) == "1 hour 0 min" and h(timedelta(days=1)) == "1 day 0 hours" and h(timedelta(days=2, hours=3)) == "2 days 3 hours"
     assert h(timedelta(seconds=-5)) == "0 min"
