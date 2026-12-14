@@ -57,11 +57,15 @@ PROVIDERS = {"sms": PhoneProvider(), "whatsapp": PhoneProvider(), "email": Email
 
 
 def send(channel: str, to: str | None, body: str, *, template_key: str, student_id=None,
-         idempotency_key: str | None = None) -> dict:
+         idempotency_key: str | None = None, record_row_status: bool = True, log_extra: dict | None = None) -> dict:
     """Send via a mock provider and record the result in the outbox. Returns the outbox row.
 
+    Every call appends ONE entry to the row's `attempt_log` in a single atomic write (so an attempt is
+    either fully recorded or not at all). With record_row_status=False the caller (notify service) owns
+    the row-level `status`; the provider only logs the attempt.
+
     Unknown channel -> UnknownChannel (a programming error; nothing recorded).
-    Missing recipient -> recorded as a failed row (never silently skipped).
+    Missing recipient -> recorded as a failed attempt (never silently skipped).
     """
     provider = PROVIDERS.get(channel)
     if provider is None:
@@ -71,28 +75,23 @@ def send(channel: str, to: str | None, body: str, *, template_key: str, student_
     row = notifications.find_one_and_update(
         {"idempotency_key": idempotency_key or f"adhoc:{uuid.uuid4().hex}"},
         {"$setOnInsert": {"student_id": student_id, "channel": channel, "recipient": to or "", "template_key": template_key,
-                          "body": body, "created_at": t, "status_history": []},
-         "$inc": {"attempts": 1}, "$set": {"updated_at": t}},
+                          "body": body, "created_at": t, "status_history": [], "attempts": 0, "attempt_log": []}},
         upsert=True, return_document=True)
-    key, attempt = {"_id": row["_id"]}, row["attempts"]
+    attempt = row["attempts"] + 1
+    in_channel = 1 + sum(1 for e in row.get("attempt_log", []) if e["channel"] == channel)  # per-channel attempt no.
 
     recipient = (to or "").strip()
-    outcome = Outcome(False, "permanent", "missing_recipient") if not recipient else provider.deliver(recipient, attempt)
-    if not outcome.ok:
-        t = timeutil.now()
-        notifications.update_one(key, {"$set": {"status": outcome.status, "failure_kind": outcome.kind,
-                                                "failure_reason": outcome.reason, "updated_at": t},
-                                       "$push": {"status_history": {"status": outcome.status, "at": t, "reason": outcome.reason}}})
-    else:
-        sent_at = timeutil.now()
-        notifications.update_one(key, {"$set": {"status": "sent", "sent_at": sent_at, "failure_kind": None, "failure_reason": None, "updated_at": sent_at},
-                                       "$push": {"status_history": {"status": "sent", "at": sent_at}}})
-        _mock_delivery_receipt(key)
-    return notifications.find_one(key)
-
-
-def _mock_delivery_receipt(key: dict) -> None:
-    """Stand-in for the provider's delivery webhook: sent -> delivered."""
-    t = timeutil.now()
-    get_db().notifications.update_one(key, {"$set": {"status": "delivered", "delivered_at": t, "updated_at": t},
-                                            "$push": {"status_history": {"status": "delivered", "at": t}}})
+    outcome = Outcome(False, "permanent", "missing_recipient") if not recipient else provider.deliver(recipient, in_channel)
+    t1 = timeutil.now()
+    status = "delivered" if outcome.ok else outcome.status
+    entry = {"attempt": attempt, "channel": channel, "attempt_in_channel": in_channel, "recipient": recipient, "status": status,
+             "kind": outcome.kind, "reason": outcome.reason, "at": t1, **(log_extra or {})}
+    update = {"$inc": {"attempts": 1}, "$push": {"attempt_log": entry}, "$set": {"updated_at": t1}}
+    if record_row_status:
+        steps = [{"status": "sent", "at": t1}, {"status": "delivered", "at": timeutil.now()}] if outcome.ok else \
+                [{"status": status, "at": t1, "reason": outcome.reason}]
+        update["$push"]["status_history"] = {"$each": steps}
+        update["$set"].update({"status": status, "failure_kind": outcome.kind, "failure_reason": outcome.reason})
+        if outcome.ok:
+            update["$set"].update({"sent_at": t1, "delivered_at": steps[-1]["at"]})
+    return notifications.find_one_and_update({"_id": row["_id"]}, update, return_document=True)

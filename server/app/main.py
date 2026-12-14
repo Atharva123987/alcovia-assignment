@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from . import db
 from .api import admin, clock, health
+from .services import notify  # noqa: F401  (registers the "notify" job handler)
 from .core.config import worker_enabled
 from .workers import worker
 
