@@ -1,7 +1,7 @@
 """Idempotent seed data."""
 from pymongo.database import Database
 
-from ..core.timeutil import now_utc
+from ..core.timeutil import now
 
 DEFAULT_SETTINGS = {
     "reminder_interval_hours": 4,
@@ -20,5 +20,5 @@ SEED_CROS = [
 def seed(db: Database) -> None:
     """Upserts with $setOnInsert: running it any number of times never duplicates or overwrites edits."""
     for cro in SEED_CROS:
-        db.cros.update_one({"code": cro["code"]}, {"$setOnInsert": {**cro, "created_at": now_utc()}}, upsert=True)
+        db.cros.update_one({"code": cro["code"]}, {"$setOnInsert": {**cro, "created_at": now()}}, upsert=True)
     db.settings.update_one({"_id": "config"}, {"$setOnInsert": DEFAULT_SETTINGS}, upsert=True)
