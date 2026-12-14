@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-_here = Path(__file__).resolve().parent.parent
+_here = Path(__file__).resolve().parents[2]  # server/
 for _p in (_here / ".env", _here.parent / ".env"):  # server/.env, then repo-root .env; real env vars win
     load_dotenv(_p, override=False)
 
