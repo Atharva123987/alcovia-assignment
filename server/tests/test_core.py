@@ -2,7 +2,7 @@ import os
 import time
 from datetime import timedelta
 
-from app.core.timeutil import now_utc
+from app.core import timeutil
 
 
 def test_runs_under_non_ist_timezone():
@@ -11,8 +11,8 @@ def test_runs_under_non_ist_timezone():
         assert time.timezone != -19800
 
 
-def test_timestamps_are_utc_aware():
-    n = now_utc()
+def test_timestamps_are_utc_aware(database):
+    n = timeutil.now()
     assert n.tzinfo is not None and n.utcoffset() == timedelta(0)
 
 
