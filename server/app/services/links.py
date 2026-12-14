@@ -24,6 +24,10 @@ DEFAULT_TTL_HOURS = 72
 _TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")  # real tokens are 43 chars; anything else can't be one
 
 
+def ttl_hours() -> int:
+    return (get_db().settings.find_one({"_id": "config"}) or {}).get("link_ttl_hours", DEFAULT_TTL_HOURS)
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -39,7 +43,7 @@ def issue_link(student_id: ObjectId) -> IssuedLink:
     db = get_db()
     if db.students.count_documents({"_id": student_id}, limit=1) == 0:
         raise LookupError(f"Student {student_id} not found")
-    ttl = (db.settings.find_one({"_id": "config"}) or {}).get("link_ttl_hours", DEFAULT_TTL_HOURS)
+    ttl = ttl_hours()
     t = timeutil.now().replace(microsecond=timeutil.now().microsecond // 1000 * 1000)  # Mongo keeps ms
     token, link_id = secrets.token_urlsafe(32), ObjectId()
     expires_at = t + timedelta(hours=ttl)
