@@ -19,13 +19,13 @@ from bson import ObjectId
 from ..core import timeutil
 from ..core.config import base_url
 from ..db import get_db
+from .settings import get_settings
 
-DEFAULT_TTL_HOURS = 72
 _TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")  # real tokens are 43 chars; anything else can't be one
 
 
 def ttl_hours() -> int:
-    return (get_db().settings.find_one({"_id": "config"}) or {}).get("link_ttl_hours", DEFAULT_TTL_HOURS)
+    return get_settings()["link_ttl_hours"]
 
 
 def hash_token(token: str) -> str:

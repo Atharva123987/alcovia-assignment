@@ -48,7 +48,7 @@ def test_seed_creates_cros_and_settings(database):
     assert database.cros.count_documents({}) == 2
     cfg = database.settings.find_one({"_id": "config"})
     assert cfg["max_reminders"] == 6 and cfg["reminder_interval_hours"] == 4
-    assert (cfg["quiet_start_hour"], cfg["quiet_end_hour"]) == (20, 8)
+    assert (cfg["quiet_start"], cfg["quiet_end"]) == ("20:00", "08:00")
 
 
 def test_restart_does_not_duplicate_seed_and_keeps_data_and_edits(test_uri):
