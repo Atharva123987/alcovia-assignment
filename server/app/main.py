@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, clock, health
+from .api import admin, clock, dev, health, webhooks
 from .services import notify  # noqa: F401  (registers the "notify" job handler)
 from .core.config import worker_enabled
 from .workers import worker
@@ -27,6 +27,8 @@ app = FastAPI(title="Alcovia onboarding engine", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(admin.router)
 app.include_router(clock.router)
+app.include_router(webhooks.router)
+app.include_router(dev.router)
 
 
 @app.exception_handler(RequestValidationError)
