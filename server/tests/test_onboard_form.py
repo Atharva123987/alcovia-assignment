@@ -86,12 +86,11 @@ def test_submit_sets_form_completed_saves_values_and_queues_exactly_one_job(clie
     assert r.headers["cache-control"] == "no-store"
 
 
-def test_job_is_pending_not_run_until_task_16_handler_exists(client):
+def test_submit_queue_is_picked_up_by_the_app_link_handler(client):
     sid = enroll()
     post(client, path(sid))
-    worker.tick()
-    j = jobs()[0]
-    assert j["status"] == "pending" and "no handler" in j["last_error"]       # expected until task 16 registers send_app_link
+    drain()
+    assert jobs()[0]["status"] == "done" and student(sid)["app_link_sent_at"] is not None
 
 
 def test_second_submit_refresh_and_double_click_keep_first_values_and_one_job(client):
@@ -291,6 +290,7 @@ def test_pending_form_reminder_stops_after_submit_end_to_end(client):
     p = OL.latest_sent_url(sid)
     r = client.post(p.replace("https://app.alcovia.test", ""), data=GOOD)
     assert r.status_code == 200 and student(sid)["form_completed_at"] is not None
+    drain()                                                           # the APK messages (task 16) go out now
     before = db.get_db().notifications.count_documents({})
     set_now(datetime(2026, 12, 14, 14, 30, tzinfo=IST))
     drain()

@@ -41,12 +41,12 @@ def expire_lease(database):
 # ---------- happy path / idempotency ----------
 def test_notify_renders_template_and_delivers_via_first_channel(database, student):
     sid = student()
-    r = go(sid, template_key="apk_parent", variables={"apk_url": "https://a.test/x.apk", "login_code": "ABC"})
+    r = go(sid, template_key="apk_parent", variables={"apk_url": "https://a.test/x.apk"})
     assert r["status"] == "queued" and database.notifications.count_documents({}) == 1
     assert worker.tick() == 1
     r = row(database)
     assert r["status"] == "delivered" and r["channel_used"] == "sms" and r["attempts"] == 1
-    assert r["body"] == "Thanks Meera! Install the Alcovia app for Riya: https://a.test/x.apk . Login code: ABC"
+    assert r["body"] == "Thanks Meera! Install the Alcovia app for Riya: https://a.test/x.apk"
     assert [(e["channel"], e["status"]) for e in r["attempt_log"]] == [("sms", "delivered")]
 
 
