@@ -34,3 +34,8 @@ def worker_interval_seconds() -> float:
 def webhook_secret() -> str:
     """HMAC secret shared with the (mock) payment provider. Dev default only; set a real one in .env."""
     return os.environ.get("RAZORPAY_WEBHOOK_SECRET") or "dev_webhook_secret"
+
+
+def base_url() -> str:
+    """Public origin used to build links sent to parents."""
+    return (os.environ.get("BASE_URL") or "http://localhost:8000").rstrip("/")

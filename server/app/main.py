@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -6,10 +8,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, admin_auth, clock, dev, health, trials, webhooks
-from .services import notify  # noqa: F401  (registers the "notify" job handler)
+from .api import admin, admin_auth, clock, dev, health, onboard, settings, trials, webhooks
+from .services import notify, onboarding_link  # noqa: F401  (register the job handlers)
 from .core.config import worker_enabled
 from .workers import worker
+
+
+class RedactOnboardTokens(logging.Filter):
+    """Onboarding tokens live in the URL path; keep them out of uvicorn's access log."""
+    _rx = re.compile(r"(/onboard/)[^\s?\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._rx.sub(r"\1[redacted]", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(RedactOnboardTokens())
 
 
 @asynccontextmanager
@@ -31,6 +46,8 @@ app.include_router(webhooks.router)
 app.include_router(dev.router)
 app.include_router(admin_auth.router)
 app.include_router(trials.router)
+app.include_router(onboard.router)
+app.include_router(settings.router)
 
 
 @app.exception_handler(RequestValidationError)

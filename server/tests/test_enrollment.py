@@ -163,11 +163,9 @@ def test_created_at_uses_fast_forward_clock_and_job_is_due_now(database):
     assert database.jobs.find_one({"type": "send_onboarding_link"})["run_at"] <= timeutil.now()
 
 
-def test_job_without_handler_fails_visibly_for_now(database):
-    from app.workers import worker
-    enroll()
-    queue_job = database.jobs.find_one({"type": "send_onboarding_link"})
-    assert queue_job["status"] == "pending"
+def test_job_without_handler_fails_visibly(database):
+    from app.workers import queue, worker
+    queue.enqueue("no_such_job", "no_such_job:1", payload={})
     worker.tick()
-    j = database.jobs.find_one({"type": "send_onboarding_link"})
-    assert j["status"] == "pending" and "no handler" in j["last_error"]   # expected until task 10 adds the handler
+    j = database.jobs.find_one({"type": "no_such_job"})
+    assert j["status"] == "pending" and "no handler" in j["last_error"]
