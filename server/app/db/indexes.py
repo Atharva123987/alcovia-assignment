@@ -19,7 +19,7 @@ INDEXES = [
     ("trigger_events", [("event_key", ASCENDING)], {"unique": True}),
     ("onboarding_links", [("token_hash", ASCENDING)], {"unique": True}),
     ("onboarding_links", [("student_id", ASCENDING)], {}),
-    ("jobs", [("key", ASCENDING)], {"unique": True}),
+    ("jobs", [("dedupe_key", ASCENDING)], {"unique": True}),
     ("jobs", [("status", ASCENDING), ("run_at", ASCENDING)], {}),
     ("notifications", [("idempotency_key", ASCENDING)], {"unique": True}),
     ("notifications", [("student_id", ASCENDING), ("created_at", DESCENDING)], {}),
@@ -31,6 +31,14 @@ INDEXES = [
 ]
 
 
+# Indexes from earlier schema versions that must not linger (a stale unique index breaks inserts).
+OBSOLETE_INDEXES = [("jobs", "key_1")]
+
+
 def ensure_indexes(db: Database) -> None:
+    existing = {c: {i["name"] for i in db[c].list_indexes()} for c, _ in OBSOLETE_INDEXES if c in db.list_collection_names()}
+    for coll, name in OBSOLETE_INDEXES:
+        if name in existing.get(coll, set()):
+            db[coll].drop_index(name)
     for coll, keys, opts in INDEXES:
         db[coll].create_index(keys, **opts)  # idempotent

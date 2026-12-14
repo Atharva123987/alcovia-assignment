@@ -8,6 +8,8 @@ if hasattr(time, "tzset"):
     time.tzset()
 
 import pytest
+
+os.environ.setdefault("WORKER_ENABLED", "0")  # tests tick the worker manually
 from pymongo import MongoClient
 
 from app import db as appdb

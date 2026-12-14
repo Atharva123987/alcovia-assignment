@@ -12,7 +12,7 @@ def test_all_collections_get_expected_indexes(database):
 
 @pytest.mark.parametrize("coll,doc", [
     ("trigger_events", {"event_key": "pay_1"}),
-    ("jobs", {"key": "send_link:1"}),
+    ("jobs", {"dedupe_key": "send_link:1"}),
     ("notifications", {"idempotency_key": "k1"}),
     ("onboarding_links", {"token_hash": "h1"}),
     ("templates", {"key": "link"}),
@@ -29,7 +29,7 @@ def test_duplicate_insert_into_unique_index_is_rejected(database, coll, doc):
 
 @pytest.mark.parametrize("coll,doc", [
     ("trigger_events", {"event_key": "pay_1"}),
-    ("jobs", {"key": "send_link:1"}),
+    ("jobs", {"dedupe_key": "send_link:1"}),
     ("notifications", {"idempotency_key": "k1"}),
     ("onboarding_links", {"token_hash": "h1"}),
     ("templates", {"key": "link"}),
@@ -78,3 +78,13 @@ def test_unreachable_mongo_gives_clear_error():
     with pytest.raises(appdb.DatabaseUnavailable) as e:
         appdb.connect("mongodb://localhost:1/alcovia", timeout_ms=300)
     assert "Cannot reach MongoDB" in str(e.value) and "MONGODB_URI" in str(e.value)
+
+
+def test_obsolete_task01_jobs_key_index_is_dropped_on_startup(test_uri):
+    d = appdb.init_db(test_uri)
+    d.jobs.create_index("key", unique=True)            # what a task-01-era database still has
+    appdb.close()
+    d = appdb.init_db(test_uri)
+    assert "key_1" not in {i["name"] for i in d.jobs.list_indexes()}
+    d.jobs.insert_one({"dedupe_key": "a"}); d.jobs.insert_one({"dedupe_key": "b"})  # would collide on key:null before
+    appdb.close()

@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -6,12 +7,18 @@ from fastapi.responses import JSONResponse
 
 from . import db
 from .api import admin, clock, health
+from .core.config import worker_enabled
+from .workers import worker
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()  # indexes + seed; raises DatabaseUnavailable with a clear message if Mongo is down
+    task = asyncio.create_task(worker.run_forever()) if worker_enabled() else None
     yield
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
     db.close()
 
 

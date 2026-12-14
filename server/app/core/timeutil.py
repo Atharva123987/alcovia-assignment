@@ -16,6 +16,12 @@ def _real_utc() -> datetime:
     return datetime.now(UTC)
 
 
+def real_now() -> datetime:
+    """Un-offset wall-clock time. ONLY for crash-detection leases, which must not jump when the
+    simulated clock is fast-forwarded. Everything user-visible/scheduled must use now()."""
+    return _real_utc()
+
+
 def get_offset_ms() -> int:
     from ..db import get_db  # lazy: db.seed imports this module
     cfg = get_db().settings.find_one({"_id": "config"}, {"clock_offset_ms": 1}) or {}

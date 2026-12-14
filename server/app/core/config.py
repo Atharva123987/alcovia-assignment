@@ -21,3 +21,11 @@ def admin_password() -> str:
 
 def openrouter_key() -> str:
     return os.environ.get("OPENROUTER_API_KEY", "")  # never print/log this
+
+
+def worker_enabled() -> bool:
+    return os.environ.get("WORKER_ENABLED", "1") not in ("0", "false", "False")
+
+
+def worker_interval_seconds() -> float:
+    return float(os.environ.get("WORKER_INTERVAL_SECONDS", "3"))
