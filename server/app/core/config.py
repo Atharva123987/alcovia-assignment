@@ -39,3 +39,8 @@ def webhook_secret() -> str:
 def base_url() -> str:
     """Public origin used to build links sent to parents."""
     return (os.environ.get("BASE_URL") or "http://localhost:8000").rstrip("/")
+
+
+def app_shared_secret() -> str:
+    """Shared secret the Expo app sends in X-App-Secret. Dev default only; set a real one in .env."""
+    return os.environ.get("APP_SHARED_SECRET") or "dev_app_secret"

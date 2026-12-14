@@ -27,6 +27,9 @@ INDEXES = [
     ("question_nodes", [("key", ASCENDING)], {"unique": True}),
     ("answers", [("student_id", ASCENDING), ("question_key", ASCENDING)], {"unique": True}),
     ("app_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
+    # one first_login / installed row per student, however often the app calls
+    ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)],
+     {"unique": True, "partialFilterExpression": {"type": {"$in": ["first_login", "installed"]}}}),
     ("engagement_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
 ]
 

@@ -2,13 +2,19 @@ import hmac
 
 from fastapi import Header, HTTPException
 
-from .config import admin_password
+from .config import admin_password, app_shared_secret
 
 
 def require_admin(x_admin_password: str | None = Header(default=None)):
     """Single shared admin password (env ADMIN_PASSWORD), sent in the X-Admin-Password header."""
     if not x_admin_password or not hmac.compare_digest(x_admin_password.encode(), admin_password().encode()):
         raise HTTPException(status_code=401, detail="Admin password required")
+
+
+def require_app_secret(x_app_secret: str | None = Header(default=None)):
+    """The student app's endpoints: a separate shared secret (header X-App-Secret). The admin password does not work here."""
+    if not x_app_secret or not hmac.compare_digest(x_app_secret.encode(), app_shared_secret().encode()):
+        raise HTTPException(status_code=401, detail="App secret required")
 
 
 # ---- browser sessions for the server-rendered admin pages -------------------------------------
