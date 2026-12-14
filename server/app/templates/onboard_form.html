@@ -2,6 +2,18 @@
 {% block title %}Alcovia onboarding{% endblock %}
 {% block body %}
 <h2>Welcome to Alcovia, {{ parent_name }}</h2>
-<p>Onboarding for <strong>{{ student_name }}</strong>.</p>
-<p>The onboarding form will appear here.</p>
+<p>Please confirm a few details for <strong>{{ student_name }}</strong>.</p>
+{% if errors._ %}<p role="alert" style="color:#b00020">{{ errors._ }}</p>{% endif %}
+<form method="post">
+  {% for name, label, maxlen in [("parent_name", "Parent name", 100), ("student_name", "Student name", 100), ("student_phone", "Student mobile (optional)", 20)] %}
+  <p><label>{{ label }}<br><input name="{{ name }}" value="{{ v.get(name, '') }}" maxlength="{{ maxlen }}" size="36"{% if name != 'student_phone' %} required{% endif %}></label>
+  {% if errors.get(name) %}<br><span role="alert" style="color:#b00020">{{ errors[name] }}</span>{% endif %}</p>
+  {% endfor %}
+  <p><label>Preferred language (optional)<br>
+    <select name="preferred_language">
+      {% for code, label in languages %}<option value="{{ code }}"{% if v.get('preferred_language') == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  {% if errors.preferred_language %}<br><span role="alert" style="color:#b00020">{{ errors.preferred_language }}</span>{% endif %}</p>
+  <button>Submit</button>
+</form>
 {% endblock %}
