@@ -25,8 +25,10 @@ from .notify import notify
 URL_IN_BODY = re.compile(r"https?://\S+?/onboard/[A-Za-z0-9_-]{16,128}")
 
 
-def _existing_url(student_id) -> str | None:
-    rows = get_db().notifications.find({"idempotency_key": {"$regex": f"^onboard-link:{student_id}:parent:"}})
+def latest_sent_url(student_id) -> str | None:
+    """The newest link URL we already sent this student's parent (first message or any reminder), read back from
+    the outbox. Never issues a token: issue_link would invalidate the link the parent already holds."""
+    rows = get_db().notifications.find({"idempotency_key": {"$regex": f"^(onboard-link|form-reminder):{student_id}:.*parent:"}}).sort([("created_at", -1), ("_id", -1)])
     for r in rows:
         m = URL_IN_BODY.search(r["body"])
         if m:
@@ -53,7 +55,7 @@ def send_onboarding_link(student_id) -> None:
     if student.get("parent_email"):
         parent_msgs.append((f"onboard-link:{student_id}:parent:email", ["email"]))
     if parent_msgs:
-        url = _existing_url(student_id) or issue_link(student_id).url
+        url = latest_sent_url(student_id) or issue_link(student_id).url
         variables = {"link": url, "ttl_hours": ttl_hours()}
         for key, channels in parent_msgs:
             attempt(lambda key=key, channels=channels: notify(student_id, "parent", "onboarding_link", "link", key,
@@ -63,6 +65,10 @@ def send_onboarding_link(student_id) -> None:
         raise errors[0]
     # Marked once the messages are queued (delivery results live on the outbox rows, not here).
     db.students.update_one({"_id": student_id, "link_sent_at": {"$exists": False}}, {"$set": {"link_sent_at": timeutil.now()}})
+    after = db.students.find_one({"_id": student_id})
+    if not after.get("form_reminders_sent"):       # first reminder: link_sent_at + interval (deduped, so re-runs are safe)
+        from .form_reminders import schedule_next_form_reminder
+        schedule_next_form_reminder(student_id, base=after["link_sent_at"])
 
 
 @register(LINK_JOB)

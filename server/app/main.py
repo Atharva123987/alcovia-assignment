@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from . import db
 from .api import admin, admin_auth, clock, dev, health, onboard, settings, trials, webhooks
-from .services import notify, onboarding_link  # noqa: F401  (register the job handlers)
+from .services import form_reminders, notify, onboarding_link  # noqa: F401  (register the job handlers)
 from .core.config import worker_enabled
 from .workers import worker
 
