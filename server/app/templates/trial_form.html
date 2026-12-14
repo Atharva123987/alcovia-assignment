@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Grant trial{% endblock %}
+{% block body %}
+<h2>Grant a trial</h2>
+{% if errors._ %}<p role="alert" style="color:#b00020">{{ errors._ }}</p>{% endif %}
+<form method="post" action="/admin/trials">
+  <input type="hidden" name="token" value="{{ token }}">
+  {% for name, label, hint in [
+     ("parent_name", "Parent name", ""), ("parent_phone", "Parent phone", "+91..."), ("parent_email", "Parent email", ""),
+     ("student_name", "Student name", ""), ("student_phone", "Student phone (optional)", "+91...")] %}
+  <p><label>{{ label }}<br><input name="{{ name }}" value="{{ v.get(name, '') }}" placeholder="{{ hint }}" size="36"></label>
+  {% if errors.get(name) %}<br><span role="alert" style="color:#b00020">{{ errors[name] }}</span>{% endif %}</p>
+  {% endfor %}
+  <button>Grant trial</button>
+</form>
+<form method="post" action="/admin/logout"><button>Log out</button></form>
+{% endblock %}

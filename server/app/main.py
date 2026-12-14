@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, clock, dev, health, webhooks
+from .api import admin, admin_auth, clock, dev, health, trials, webhooks
 from .services import notify  # noqa: F401  (registers the "notify" job handler)
 from .core.config import worker_enabled
 from .workers import worker
@@ -29,6 +29,8 @@ app.include_router(admin.router)
 app.include_router(clock.router)
 app.include_router(webhooks.router)
 app.include_router(dev.router)
+app.include_router(admin_auth.router)
+app.include_router(trials.router)
 
 
 @app.exception_handler(RequestValidationError)
