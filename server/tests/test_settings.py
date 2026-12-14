@@ -43,7 +43,7 @@ def test_update_is_visible_to_next_get_settings_call_without_cache(client):
 
 
 def test_post_works_like_put_and_partial_update_keeps_other_keys(client):
-    r = put(client, {"max_reminders": 8, "escalation_after": 8, "quiet_start": "21:30"}, "POST")
+    r = put(client, {"max_reminders": 8, "quiet_start": "21:30"}, "POST")
     assert r.status_code == 200
     s = r.json()
     assert s["max_reminders"] == 8 and s["quiet_start"] == "21:30" and s["quiet_end"] == "08:00" and s["reminder_interval_hours"] == 4
@@ -68,8 +68,7 @@ def test_survives_restart(test_uri, monkeypatch):
     {"inactivity_days": 0}, {"inactivity_days": 1.5}, {"inactivity_days": False}, {"inactivity_days": 366},
     {"stuck_threshold_hours": 0}, {"stuck_threshold_hours": -5}, {"stuck_threshold_hours": 10**6},
     {"link_ttl_hours": 0}, {"link_ttl_hours": 721},
-    {"escalation_after": 0}, {"escalation_after": 7},                                           # > max_reminders (6)
-    {"max_reminders": 3},                                                                       # would leave escalation_after (6) > max
+    {"escalation_after": 3}, {"escalation_after": 6, "max_reminders": 6}, {"quiet_start_hour": 20},   # removed keys
     {"apk_url": "ftp://x"}, {"apk_url": "not a url"}, {"apk_url": 5}, {"apk_url": "javascript:alert(1)"},
     {"nope": 1}, {"clock_offset_ms": 5}, {"_id": "x"}, {},
 ])
@@ -101,10 +100,24 @@ def test_non_object_bodies_rejected(client):
         assert put(client, body).status_code == 422
 
 
-def test_lowering_max_together_with_escalation_is_allowed(client):
-    assert put(client, {"max_reminders": 3, "escalation_after": 3}).status_code == 200
-    assert S.get_settings()["max_reminders"] == 3
-    assert put(client, {"max_reminders": 10}).status_code == 200            # raising max never needs escalation_after changed
+def test_escalation_after_is_gone_and_rejected_with_a_clear_message(client):
+    assert "escalation_after" not in client.get("/admin/settings", headers=H).json()
+    r = put(client, {"escalation_after": 3})
+    assert r.status_code == 422 and "max_reminders" in r.json()["detail"][0] and "escalation_after" in r.json()["detail"][0]
+
+
+def test_max_reminders_can_be_changed_freely(client):
+    assert put(client, {"max_reminders": 3}).status_code == 200 and S.get_settings()["max_reminders"] == 3
+    assert put(client, {"max_reminders": 10}).status_code == 200
+
+
+def test_old_doc_with_escalation_after_is_ignored_on_read_and_dropped_by_seed(database):
+    seed(database)
+    database.settings.update_one({"_id": "config"}, {"$set": {"escalation_after": 4, "quiet_start_hour": 21, "max_reminders": 5}})
+    assert "escalation_after" not in S.get_settings() and S.get_settings()["max_reminders"] == 5     # harmless before the seed runs
+    seed(database)
+    d = database.settings.find_one({"_id": "config"})
+    assert "escalation_after" not in d and "quiet_start_hour" not in d and d["max_reminders"] == 5
 
 
 def test_clock_offset_is_untouched_by_settings_updates(client):

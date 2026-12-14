@@ -6,12 +6,10 @@ Changing a setting affects only things scheduled AFTER the change; jobs already 
 import math
 import re
 
-from ..db import get_db
 
 DEFAULTS = {
     "reminder_interval_hours": 4,    # gap between reminders (hours)
-    "max_reminders": 6,              # reminders sent before the single CRO escalation
-    "escalation_after": 6,           # escalate to the CRO after this many reminders (<= max_reminders)
+    "max_reminders": 6,              # reminders sent, then ONE CRO escalation (single source of truth)
     "quiet_start": "20:00",          # IST; no reminders from here ...
     "quiet_end": "08:00",            # ... until here (a due reminder is pushed to quiet_end, never skipped)
     "link_ttl_hours": 72,            # onboarding link lifetime
@@ -21,8 +19,10 @@ DEFAULTS = {
 }
 HOURLY = {"reminder_interval_hours": (168, "reminder_interval_hours"), "link_ttl_hours": (720, "link_ttl_hours"),
           "stuck_threshold_hours": (720, "stuck_threshold_hours")}  # key -> (max, name); all must be > 0
-INTS = {"max_reminders": (1, 20), "escalation_after": (1, 20), "inactivity_days": (1, 365)}
+INTS = {"max_reminders": (1, 20), "inactivity_days": (1, 365)}
 TIMES = ("quiet_start", "quiet_end")
+OBSOLETE = {"escalation_after": "the CRO escalation happens after max_reminders reminders, so set max_reminders",
+            "quiet_start_hour": "use quiet_start (HH:MM)", "quiet_end_hour": "use quiet_end (HH:MM)"}  # stripped from stored docs at startup
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -52,12 +52,19 @@ def _check(key, v) -> str | None:
         return None if isinstance(v, str) and _HHMM.match(v) else f"{key} must be HH:MM (24h, e.g. 08:00)"
     if key == "apk_url":
         return None if isinstance(v, str) and re.match(r"^https?://\S+$", v) and len(v) <= 500 else "apk_url must be an http(s) URL"
+    if key in OBSOLETE:
+        return f"'{key}' no longer exists: {OBSOLETE[key]}"
     return f"unknown setting '{key}'"
+
+
+def _db():
+    from ..db import get_db  # lazy: db.seed imports this module
+    return get_db()
 
 
 def get_settings() -> dict:
     """All editable settings, typed, from the DB; a missing or corrupt stored value falls back to its default."""
-    doc = get_db().settings.find_one({"_id": "config"}) or {}
+    doc = _db().settings.find_one({"_id": "config"}) or {}
     return {k: (doc[k] if k in doc and _check(k, doc[k]) is None else d) for k, d in DEFAULTS.items()}
 
 
@@ -76,9 +83,7 @@ def update_settings(partial: dict) -> dict:
     merged = get_settings() | partial
     if merged["quiet_start"] == merged["quiet_end"]:
         problems.append("quiet_start and quiet_end must differ")
-    if merged["escalation_after"] > merged["max_reminders"]:
-        problems.append("escalation_after must be <= max_reminders")
     if problems:
         raise SettingsError(problems)
-    get_db().settings.update_one({"_id": "config"}, {"$set": partial}, upsert=True)
+    _db().settings.update_one({"_id": "config"}, {"$set": partial}, upsert=True)
     return get_settings()
