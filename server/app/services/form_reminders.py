@@ -11,8 +11,8 @@ Job `form_reminder`, dedupe key form_reminder:<student_id>:<n>; reminder n only 
   one issued (and from then on it is the newest one in the outbox, so later reminders reuse it).
 - Paused: the job ends WITHOUT sending and does NOT reschedule; `form_reminder_skipped_n` records what was due.
   Task 27's resume calls schedule_next_form_reminder(student_id) to re-arm it.
-- Max reached: the max-th reminder calls on_reminders_exhausted(student, "form") (hook for task 14: the single
-  CRO escalation; must be idempotent). Nothing else is sent."""
+- Max reached: the max-th reminder calls on_reminders_exhausted(student, "form") = the single CRO escalation
+  (services/escalation.py, exactly-once). Nothing else is sent, and no further form reminders after escalating."""
 from datetime import datetime, timedelta
 
 from bson import ObjectId
@@ -21,6 +21,7 @@ from ..core import timeutil
 from ..db import get_db
 from ..workers import queue
 from ..workers.registry import register
+from .escalation import escalate
 from .links import issue_link, resolve_link
 from .notify import notify
 from .onboarding_link import latest_sent_url
@@ -31,7 +32,8 @@ JOB = "form_reminder"
 
 
 def on_reminders_exhausted(student: dict, kind: str = "form") -> None:
-    """Hook for task 14 (one CRO escalation). Called after the last reminder is sent; may be called again on re-runs."""
+    """After the max-th reminder: the single CRO escalation (exactly-once, see services/escalation.py). May be called again on re-runs."""
+    escalate(student["_id"], kind)
 
 
 def schedule_next_form_reminder(student_id, base: datetime | None = None) -> datetime | None:
@@ -43,7 +45,7 @@ def schedule_next_form_reminder(student_id, base: datetime | None = None) -> dat
         raise LookupError(f"Student {student_id} not found")
     cfg = get_settings()
     n = student.get("form_reminders_sent", 0) + 1
-    if student.get("form_completed_at") or n > cfg["max_reminders"]:
+    if student.get("form_completed_at") or "form" in (student.get("escalations") or {}) or n > cfg["max_reminders"]:
         return None
     run_at = next_allowed_time((base or timeutil.now()) + timedelta(hours=cfg["reminder_interval_hours"]))
     key = f"{JOB}:{student_id}:{n}"
@@ -80,12 +82,15 @@ def run_form_reminder(student_id, n: int) -> str:
         raise LookupError(f"Student {student_id} not found")
     if student.get("form_completed_at"):
         return "form_completed"
+    if "form" in (student.get("escalations") or {}):
+        return "escalated"                          # escalated once: no more form reminders, even if max_reminders is raised later
     if student.get("paused"):
         db.students.update_one({"_id": student_id}, {"$set": {"form_reminder_skipped_n": n}})
         return "paused"
     max_n = get_settings()["max_reminders"]
     sent = student.get("form_reminders_sent", 0)
-    if n > max_n:
+    if n > max_n:                                   # max_reminders lowered below what was already sent
+        on_reminders_exhausted(student, "form")
         return "max_reached"
     if sent < n - 1:
         return "out_of_order"                       # an earlier reminder hasn't been counted: never skip ahead

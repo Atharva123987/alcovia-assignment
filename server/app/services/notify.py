@@ -133,7 +133,8 @@ ATTENTION_QUERY = {"$or": [{"status": "failed"}, {"attempt_log": {"$elemMatch": 
 
 
 def attention_items(student_id=None) -> list[dict]:
-    """Rows that failed outright, or delivered only after a permanent failure (bad phone/email)."""
+    """Rows that failed outright or delivered only after a permanent failure (bad phone/email), plus escalated
+    students whose parent is still unresponsive (problem parent_unresponsive). All derived from data."""
     q = dict(ATTENTION_QUERY, **({"student_id": student_id} if student_id else {}))
     items = []
     for r in get_db().notifications.find(q).sort("created_at", 1):
@@ -141,8 +142,10 @@ def attention_items(student_id=None) -> list[dict]:
         items.append({"notification_id": r["_id"], "student_id": r["student_id"], "idempotency_key": r["idempotency_key"],
                       "problem": "delivery_failed" if r["status"] == "failed" else "contact_problem",
                       "reasons": sorted({e["reason"] for e in bad}), "status": r["status"]})
-    return items
+    from .escalation import escalation_attention_items  # lazy: escalation imports notify
+    return items + escalation_attention_items(student_id)
 
 
 def student_needs_attention(student_id) -> bool:
-    return get_db().notifications.count_documents(dict(ATTENTION_QUERY, student_id=student_id), limit=1) > 0
+    from .escalation import escalation_attention_items
+    return get_db().notifications.count_documents(dict(ATTENTION_QUERY, student_id=student_id), limit=1) > 0 or bool(escalation_attention_items(student_id))
