@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<title>{% block title %}Alcovia{% endblock %}</title></head>
-<body style="font-family:system-ui,sans-serif;max-width:560px;margin:2rem auto;padding:0 1rem">
+<title>{% block title %}Alcovia{% endblock %}</title>{% include "_style.html" %}</head>
+<body>
+<div class="wrap narrow">
+<p style="text-align:center;margin:0 0 16px"><span class="logo" style="width:44px;height:44px;border-radius:14px;background:#5B4BFF;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:800">A</span></p>
+<div class="card">
 {% block body %}{% endblock %}
+</div>
+</div>
 </body></html>
