@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}Alcovia admin{% endblock %}</title></head>
-<body style="font-family:system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem">
+<body style="font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem">
+{% if nav is not defined or nav %}{% include "_nav.html" %}{% endif %}
 {% block body %}{% endblock %}
 </body></html>

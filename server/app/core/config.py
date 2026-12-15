@@ -44,3 +44,12 @@ def base_url() -> str:
 def app_shared_secret() -> str:
     """Shared secret the Expo app sends in X-App-Secret. Dev default only; set a real one in .env."""
     return os.environ.get("APP_SHARED_SECRET") or "dev_app_secret"
+
+
+def openrouter_model() -> str:
+    return os.environ.get("OPENROUTER_MODEL") or "openai/gpt-4o-mini"
+
+
+def cors_origins() -> list[str]:
+    """Browser origins allowed to call the API (e.g. the Expo web dev server). Empty = CORS off. Never '*'."""
+    return [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"]

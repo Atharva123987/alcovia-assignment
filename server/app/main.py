@@ -8,9 +8,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, app_api, admin_auth, clock, dev, health, onboard, pipeline, settings, trials, webhooks
+from .api import admin, admin_questions, app_api, app_onboarding, admin_auth, clock, dev, health, onboard, pipeline, settings, trials, webhooks
 from .services import app_link, form_reminders, install_reminders, notify, onboarding_link, reminders  # noqa: F401  (register the job handlers)
-from .core.config import worker_enabled
+from .core.config import cors_origins, worker_enabled
 from .workers import worker
 
 
@@ -39,6 +39,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Alcovia onboarding engine", lifespan=lifespan)
+if cors_origins():                                     # off by default; explicit origins only, never "*", no credentials
+    from fastapi.middleware.cors import CORSMiddleware
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_credentials=False,
+                       allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["X-App-Secret", "Content-Type"])
 app.include_router(health.router)
 app.include_router(admin.router)
 app.include_router(clock.router)
@@ -49,7 +53,10 @@ app.include_router(trials.router)
 app.include_router(onboard.router)
 app.include_router(settings.router)
 app.include_router(app_api.router)
+app.include_router(app_onboarding.router)
 app.include_router(pipeline.router)
+app.include_router(admin_questions.router)
+app.include_router(admin_questions.api)
 
 
 @app.exception_handler(RequestValidationError)
