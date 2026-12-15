@@ -1,4 +1,3 @@
-import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -72,7 +71,7 @@ def test_form_submit_with_student_number_sends_parent_student_and_cro_messages(c
     assert [c["channel"] for c in r["student"]["channels"]] == ["sms", "whatsapp"] and r["student"]["channels"][0]["to"] == "+919822223456"
     assert r["parent"]["recipient_role"] == "parent" and r["student"]["recipient_role"] == "student" and r["cro"]["recipient_role"] == "cro"
     assert APK in r["parent"]["body"] and APK in r["student"]["body"] and "Riya" in r["parent"]["body"] and "Parent1" in r["parent"]["body"]
-    assert "Hi Riya" in r["student"]["body"] and "Parent1" not in r["student"]["body"]       # clearly addressed to the right person
+    assert "Hi Riya" in r["student"]["body"] and "Parent1" not in r["student"]["body"]  # clearly addressed to the right person
     assert "Form completed" in r["cro"]["body"] and "app link sent" in r["cro"]["body"].lower() and APK not in r["cro"]["body"]
     assert student(sid)["app_link_sent_at"] is not None
     assert db.get_db().jobs.find_one({"type": "send_app_link"})["status"] == "done"
@@ -107,7 +106,7 @@ def test_running_the_job_twice_adds_no_rows_and_keeps_app_link_sent_at(client):
 
 def test_invalid_student_number_fails_visibly_without_blocking_parent_and_cro(client):
     sid = enroll()
-    submit(client, sid, student_phone="+919810000000")           # ends 0000 = invalid number in the mock
+    submit(client, sid, student_phone="+919810000000")  # ends 0000 = invalid number in the mock
     r = rows(sid)
     assert r["student"]["status"] == "failed" and r["parent"]["status"] == "delivered" and r["cro"]["status"] == "delivered"
     items = [i for i in attention_items(sid) if i["idempotency_key"] == f"app-link:{sid}:student"]
@@ -126,10 +125,12 @@ def test_invalid_parent_number_does_not_block_student_and_cro(client):
 def test_one_message_failing_to_queue_does_not_stop_the_others_and_retry_completes(client, monkeypatch):
     sid = enroll()
     real = AL.notify
+
     def flaky(student_id, recipient, kind, template, key, **kw):
         if recipient == "parent":
             raise RuntimeError("db hiccup")
         return real(student_id, recipient, kind, template, key, **kw)
+
     monkeypatch.setattr(AL, "notify", flaky)
     with pytest.raises(RuntimeError):
         AL.send_app_link(sid)
@@ -144,10 +145,12 @@ def test_one_message_failing_to_queue_does_not_stop_the_others_and_retry_complet
 def test_crash_after_first_notify_then_rerun_sends_each_message_once(client, monkeypatch):
     sid = enroll()
     real, calls = AL.notify, []
+
     def crash_after_first(*a, **k):
-        out = real(*a, **k)
+        real(*a, **k)
         calls.append(1)
         raise Crash()
+
     monkeypatch.setattr(AL, "notify", crash_after_first)
     with pytest.raises(Crash):
         AL.send_app_link(sid)
@@ -164,11 +167,13 @@ def test_worker_crash_mid_job_lease_recovery(client, monkeypatch):
     url = OL.latest_sent_url(sid).replace("https://app.alcovia.test", "")
     client.post(url, data={"parent_name": "Parent1", "student_name": "Riya", "student_phone": "+919822223456", "preferred_language": ""})
     real, n = AL.notify, []
+
     def crash_second(*a, **k):
         n.append(1)
         if len(n) == 2:
             raise Crash()
         return real(*a, **k)
+
     monkeypatch.setattr(AL, "notify", crash_second)
     with pytest.raises(Crash):
         worker.tick()
@@ -182,7 +187,9 @@ def test_worker_crash_mid_job_lease_recovery(client, monkeypatch):
 
 def test_unknown_student_fails_clearly(client):
     from bson import ObjectId
+
     from app.workers import queue
+
     ghost = ObjectId()
     with pytest.raises(LookupError, match="not found"):
         AL.send_app_link(ghost)
@@ -210,7 +217,7 @@ def test_apk_url_setting_change_is_used_by_the_next_message(client):
     b = enroll(2)
     submit(client, b, n=2)
     assert "https://cdn.test/v2.apk" in rows(b)["parent"]["body"] and "alcovia.example" not in rows(b)["parent"]["body"]
-    assert APK in rows(a)["parent"]["body"]                          # messages already sent keep what was sent
+    assert APK in rows(a)["parent"]["body"]  # messages already sent keep what was sent
 
 
 def test_goes_out_immediately_in_quiet_hours_and_ignores_pause(client):
@@ -241,7 +248,7 @@ def test_end_to_end_payment_link_form_apk_and_pending_reminder_ends_quietly(clie
     assert r.status_code == 200
     drain()
     assert set(rows(sid)) == {"parent", "student", "cro"} and all(x["status"] == "delivered" for x in rows(sid).values())
-    NOT_INSTALL = {"idempotency_key": {"$not": {"$regex": "^install-reminder"}}}   # install reminders (task 18) legitimately start now
+    NOT_INSTALL = {"idempotency_key": {"$not": {"$regex": "^install-reminder"}}}  # install reminders (task 18) legitimately start now
     before = db.get_db().notifications.count_documents(NOT_INSTALL)
     set_now(datetime(2026, 12, 14, 14, 30, tzinfo=IST))
     drain()

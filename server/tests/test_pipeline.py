@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 from bson import ObjectId
@@ -122,8 +122,8 @@ def test_cro_source_and_detail_link(client):
 
 # ---------- attention via the real services ----------
 def test_attention_badges_for_failed_send_invalid_phone_and_escalated(client):
-    good = enroll_student("trial", "trial:g", {"name": "Pg", "phone": "+919811112345", "email": ""}, {"name": "Good", "phone": ""}).student["_id"]
-    bad = enroll_student("trial", "trial:b", {"name": "Pb", "phone": "+919811110000", "email": ""}, {"name": "BadPhone", "phone": ""}).student["_id"]   # 0000 = invalid number
+    enroll_student("trial", "trial:g", {"name": "Pg", "phone": "+919811112345", "email": ""}, {"name": "Good", "phone": ""}).student["_id"]
+    enroll_student("trial", "trial:b", {"name": "Pb", "phone": "+919811110000", "email": ""}, {"name": "BadPhone", "phone": ""}).student["_id"]  # 0000 = invalid number
     esc = enroll_student("trial", "trial:e", {"name": "Pe", "phone": "+919811112346", "email": ""}, {"name": "Escalated", "phone": ""}).student["_id"]
     drain()
     assert escalate(esc, "form") == "sent"
@@ -150,10 +150,10 @@ def names(client, **p):
 
 def test_filters_sorting_and_combinations(client):
     seed_mix()
-    assert names(client) == ["Alice", "Cara", "Bobby", "Dan"]                          # stuck longest first, Onboarded last
+    assert names(client) == ["Alice", "Cara", "Bobby", "Dan"]  # stuck longest first, Onboarded last
     assert names(client, stage="Link sent") == ["Alice", "Bobby"]
-    assert names(client, stuck="1") == ["Alice"]                                         # > 24h; Dan (100h) is Onboarded so excluded
-    assert names(client, q="bo") == ["Bobby"] and names(client, q="CLEO") == ["Cara"]   # case-insensitive, student or parent
+    assert names(client, stuck="1") == ["Alice"]  # > 24h; Dan (100h) is Onboarded so excluded
+    assert names(client, q="bo") == ["Bobby"] and names(client, q="CLEO") == ["Cara"]  # case-insensitive, student or parent
     assert names(client, stage="Link sent", stuck="1", q="ali") == ["Alice"]
     assert names(client, stage="Link sent", q="cara") == []
     assert names(client, sort="stage") == ["Alice", "Bobby", "Cara", "Dan"]
@@ -163,7 +163,9 @@ def test_filters_sorting_and_combinations(client):
 
 
 def test_search_text_is_literal_not_a_regex(client):
-    mk(name="A.B"); mk(name="AxB"); mk(name="x(y")
+    mk(name="A.B")
+    mk(name="AxB")
+    mk(name="x(y")
     assert names(client, q=".") == ["A.B"] and names(client, q="(") == ["x(y"] and names(client, q=".*") == []
 
 
@@ -179,7 +181,9 @@ def test_invalid_params_are_safe(client):
 
 def test_pagination(client):
     now = timeutil.now()
-    db.get_db().students.insert_many([{"_id": ObjectId(), "student_name": f"S{i:03d}", "parent_name": "P", "created_at": now - timedelta(minutes=i), "link_sent_at": now - timedelta(minutes=i)} for i in range(120)])
+    db.get_db().students.insert_many(
+        [{"_id": ObjectId(), "student_name": f"S{i:03d}", "parent_name": "P", "created_at": now - timedelta(minutes=i), "link_sent_at": now - timedelta(minutes=i)} for i in range(120)]
+    )
     d1, d2, d3 = rows(client), rows(client, page="2"), rows(client, page="3")
     assert (d1["total"], d1["pages"], len(d1["students"])) == (120, 3, 50) and len(d2["students"]) == 50 and len(d3["students"]) == 20
     ids = [r["student_id"] for d in (d1, d2, d3) for r in d["students"]]
@@ -214,19 +218,21 @@ def test_autoescape(client):
 
 
 def test_auth_cases(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         r = c.get("/admin", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/admin/login"
         assert c.get("/admin/", follow_redirects=False).status_code == 303
         assert c.post("/admin", follow_redirects=False).status_code in (401, 405)
         assert c.get("/admin/api/students/stages").status_code == 401
-        assert c.get("/admin", headers=HA).status_code == 200                                # header auth works on the page
+        assert c.get("/admin", headers=HA).status_code == 200  # header auth works on the page
         c.post("/admin/login", data={"password": "pw"})
         assert c.get("/admin").status_code == 200
         r = c.get("/admin/", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/admin"
-        assert c.get("/admin/trials/new").status_code == 200 and c.get("/admin/questions").status_code == 200   # other pages still work
+        assert c.get("/admin/trials/new").status_code == 200 and c.get("/admin/questions").status_code == 200  # other pages still work
 
 
 def test_json_and_html_are_consistent(client):
@@ -234,7 +240,7 @@ def test_json_and_html_are_consistent(client):
     j = rows(client, stage="Link sent")
     html = client.get("/admin", params={"stage": "Link sent"}).text
     for r in j["students"]:
-        assert f'/admin/students/{r["student_id"]}' in html and r["stage"] in html
+        assert f"/admin/students/{r['student_id']}" in html and r["stage"] in html
     assert html.index("Alice") < html.index("Bobby") and [r["student_name"] for r in j["students"]] == ["Alice", "Bobby"]
     assert f"({j['total']} of {j['total_all']} students)" in html
 
@@ -244,8 +250,16 @@ def test_1000_students_fast_and_constant_query_count(client, monkeypatch):
     now = timeutil.now()
     docs = []
     for i in range(1000):
-        d = {"_id": ObjectId(), "student_name": f"Student {i}", "parent_name": f"Parent {i}", "source": "razorpay" if i % 2 else "trial", "cro_id": f"cro_{i % 2 + 1}",
-             "created_at": now - timedelta(hours=i % 50), "link_sent_at": now - timedelta(hours=i % 50), "form_reminders_sent": i % 7}
+        d = {
+            "_id": ObjectId(),
+            "student_name": f"Student {i}",
+            "parent_name": f"Parent {i}",
+            "source": "razorpay" if i % 2 else "trial",
+            "cro_id": f"cro_{i % 2 + 1}",
+            "created_at": now - timedelta(hours=i % 50),
+            "link_sent_at": now - timedelta(hours=i % 50),
+            "form_reminders_sent": i % 7,
+        }
         if i % 3 == 0:
             d["form_completed_at"] = now - timedelta(hours=i % 40)
         docs.append(d)

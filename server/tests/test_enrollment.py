@@ -28,8 +28,13 @@ def test_first_call_creates_event_student_and_job(database):
     r = enroll()
     assert r.created is True and counts(database) == (1, 1, 1)
     s = r.student
-    assert (s["student_name"], s["parent_name"], s["parent_phone"], s["parent_email"], s["student_phone"]) == \
-        ("Riya Shah", "Meera Shah", "+919811112345", "meera@example.com", "+919822223456")   # email normalised
+    assert (s["student_name"], s["parent_name"], s["parent_phone"], s["parent_email"], s["student_phone"]) == (
+        "Riya Shah",
+        "Meera Shah",
+        "+919811112345",
+        "meera@example.com",
+        "+919822223456",
+    )  # email normalised
     assert s["source"] == "razorpay" and s["event_key"] == "pay_1" and s["cro_id"] in ("cro_1", "cro_2")
     job = database.jobs.find_one({"type": "send_onboarding_link"})
     assert job["dedupe_key"] == f"send_onboarding_link:{s['_id']}" and job["payload"] == {"student_id": str(s["_id"])}
@@ -52,7 +57,8 @@ def test_duplicate_call_with_different_payload_returns_original_and_changes_noth
 def test_concurrent_same_event_key_creates_one_student_and_one_job(database):
     results = []
     ts = [threading.Thread(target=lambda: results.append(enroll("pay_race"))) for _ in range(16)]
-    [t.start() for t in ts]; [t.join() for t in ts]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
     assert counts(database) == (1, 1, 1)
     assert len({r.student["_id"] for r in results}) == 1 and sum(r.created for r in results) == 1
     assert database.settings.find_one({"_id": "counters"})["cro_rr"] >= 1
@@ -81,8 +87,9 @@ def test_payment_and_trial_produce_identical_rows_apart_from_source(database):
 def test_cro_round_robin_and_duplicates_do_not_advance_it(database):
     cros = [enroll(f"p{i}").student["cro_id"] for i in range(5)]
     assert cros == ["cro_1", "cro_2", "cro_1", "cro_2", "cro_1"]
-    enroll("p0"); enroll("p1")                                   # duplicates
-    assert enroll("p5").student["cro_id"] == "cro_2"              # still the next in turn
+    enroll("p0")
+    enroll("p1")  # duplicates
+    assert enroll("p5").student["cro_id"] == "cro_2"  # still the next in turn
 
 
 def test_cro_is_stable_for_an_event_across_retries(database):
@@ -103,8 +110,7 @@ def test_phone_only_or_email_only_is_accepted(database):
     assert enroll("b", parent={"name": "M", "email": "m@x.com"}).student["parent_phone"] is None
 
 
-@pytest.mark.parametrize("kwargs,msg", [
-    ({"source": "magic"}, "Unknown source"), ({"key": "  "}, "event_key"), ({"student": {"name": " "}}, "Student name")])
+@pytest.mark.parametrize("kwargs,msg", [({"source": "magic"}, "Unknown source"), ({"key": "  "}, "event_key"), ({"student": {"name": " "}}, "Student name")])
 def test_other_invalid_input_rejected_without_writes(database, kwargs, msg):
     with pytest.raises(EnrollmentError) as e:
         enroll(**kwargs)
@@ -116,13 +122,14 @@ def test_crash_after_event_insert_is_repaired_by_retry(database, monkeypatch):
 
     def boom(*a, **k):
         raise Crash()
+
     monkeypatch.setattr(enrollment, "_create_student", boom)
     with pytest.raises(Crash):
         enroll()
-    assert counts(database) == (1, 0, 0)                          # event exists, no student, no job: the broken state
+    assert counts(database) == (1, 0, 0)  # event exists, no student, no job: the broken state
     monkeypatch.setattr(enrollment, "_create_student", real)
-    r = enroll()                                                   # retry of the same event_key
-    assert r.created is False and counts(database) == (1, 1, 1)   # repaired, nothing duplicated
+    r = enroll()  # retry of the same event_key
+    assert r.created is False and counts(database) == (1, 1, 1)  # repaired, nothing duplicated
     assert database.trigger_events.find_one({})["student_id"] == r.student["_id"]
 
 
@@ -152,7 +159,7 @@ def test_repair_after_crash_uses_original_payload(database, monkeypatch):
     with pytest.raises(Crash):
         enroll()
     monkeypatch.undo()
-    r = enroll(parent={"name": "Different", "phone": "+919000000009", "email": ""})   # retry arrives with other data
+    r = enroll(parent={"name": "Different", "phone": "+919000000009", "email": ""})  # retry arrives with other data
     assert r.student["parent_name"] == "Meera Shah"
 
 
@@ -164,7 +171,8 @@ def test_created_at_uses_fast_forward_clock_and_job_is_due_now(database):
 
 
 def test_job_without_handler_fails_visibly(database):
-    from app.workers import queue, worker
+    from app.workers import worker
+
     queue.enqueue("no_such_job", "no_such_job:1", payload={})
     worker.tick()
     j = database.jobs.find_one({"type": "no_such_job"})

@@ -12,8 +12,8 @@ from app import db
 from app.core import timeutil
 from app.main import RedactOnboardTokens, app
 from app.services import links
-from app.services.links import hash_token, issue_link, mark_used, resolve_link
 from app.services.enrollment import enroll_student
+from app.services.links import hash_token, issue_link, mark_used, resolve_link
 
 
 @pytest.fixture()
@@ -56,7 +56,7 @@ def test_only_hash_is_stored_and_no_plaintext_anywhere_in_db(client):
     d = db.get_db()
     doc = d.onboarding_links.find_one({})
     assert doc["token_hash"] == hash_token(link.token) and link.token not in doc.values()
-    page(client, link.token)                                        # using the link must not leak it either
+    page(client, link.token)  # using the link must not leak it either
     dump = "".join(json_util.dumps(list(d[c].find({}))) for c in d.list_collection_names())
     assert link.token not in dump
     assert doc["used_at"] is None and doc["invalidated_at"] is None and doc["student_id"] == sid
@@ -68,7 +68,7 @@ def test_expiry_defaults_to_72h_from_settings_using_the_clock(client):
     link = issue_link(sid)
     doc = db.get_db().onboarding_links.find_one({})
     assert doc["expires_at"] - doc["created_at"] == timedelta(hours=72) and link.expires_at == doc["expires_at"]
-    assert abs((doc["created_at"] - timeutil.now()).total_seconds()) < 3          # created at fast-forwarded time
+    assert abs((doc["created_at"] - timeutil.now()).total_seconds()) < 3  # created at fast-forwarded time
 
 
 def test_expiry_follows_the_link_ttl_setting(client):
@@ -80,6 +80,7 @@ def test_expiry_follows_the_link_ttl_setting(client):
 
 def test_issue_link_for_unknown_student_raises(client):
     from bson import ObjectId
+
     with pytest.raises(LookupError):
         issue_link(ObjectId())
     assert db.get_db().onboarding_links.count_documents({}) == 0
@@ -94,13 +95,13 @@ def test_valid_token_shows_only_that_students_page_and_never_another(client):
     assert ra.status_code == rb.status_code == 200
     assert "Alice" in ra.text and "Bob" not in ra.text and "Parent2" not in ra.text
     assert "Bob" in rb.text and "Alice" not in rb.text and "Parent1" not in rb.text
-    for secret in ("+919811112345", "p1@x.com", "cro_", "trial:"):                 # nothing beyond the student's names
+    for secret in ("+919811112345", "p1@x.com", "cro_", "trial:"):  # nothing beyond the student's names
         assert secret not in ra.text
 
 
 def test_public_page_needs_no_admin_auth_and_has_privacy_headers(client):
     link = issue_link(mk())
-    r = page(client, link.token)                                                    # no admin cookie/header
+    r = page(client, link.token)  # no admin cookie/header
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store" and r.headers["referrer-policy"] == "no-referrer"
     bad = page(client, "x" * 43)
@@ -136,7 +137,8 @@ def test_concurrent_resends_leave_exactly_one_valid_link(client):
     sid = mk()
     out = []
     ts = [threading.Thread(target=lambda: out.append(issue_link(sid))) for _ in range(12)]
-    [t.start() for t in ts]; [t.join() for t in ts]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
     valid = [l for l in out if resolve_link(l.token).status == "valid"]
     assert len(valid) == 1 and db.get_db().onboarding_links.count_documents({"invalidated_at": None}) == 1
 
@@ -163,22 +165,39 @@ def test_all_invalid_cases_return_identical_status_and_body_with_no_leak(client)
     sid = mk(1, "Alice")
     expired = issue_link(sid)
     db.get_db().onboarding_links.update_one({}, {"$set": {"expires_at": timeutil.now() - timedelta(hours=1)}})
-    replaced = issue_link(sid)                         # also invalidates `expired`, so make a separate expired one
+    replaced = issue_link(sid)  # also invalidates `expired`, so make a separate expired one
     other = mk(2, "Bob")
     exp2 = issue_link(other)
     db.get_db().onboarding_links.update_one({"student_id": other}, {"$set": {"expires_at": timeutil.now() - timedelta(hours=1)}})
-    old = issue_link(mk(3, "Cara")); issue_link(db.get_db().onboarding_links.find_one({"token_hash": hash_token(old.token)})["student_id"])
+    old = issue_link(mk(3, "Cara"))
+    issue_link(db.get_db().onboarding_links.find_one({"token_hash": hash_token(old.token)})["student_id"])
     orphan_sid = db.get_db().students.insert_one({"student_name": "Ghost", "parent_name": "G"}).inserted_id
-    orphan = issue_link(orphan_sid); db.get_db().students.delete_one({"_id": orphan_sid})
-    bad_tokens = [expired.token, exp2.token, old.token, orphan.token, "A" * 43, "a", "ü" * 20, "x" * 5000, "..%2f..", "%00", "%20", " ", "null", "undefined",
-                  "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"]
+    orphan = issue_link(orphan_sid)
+    db.get_db().students.delete_one({"_id": orphan_sid})
+    bad_tokens = [
+        expired.token,
+        exp2.token,
+        old.token,
+        orphan.token,
+        "A" * 43,
+        "a",
+        "ü" * 20,
+        "x" * 5000,
+        "..%2f..",
+        "%00",
+        "%20",
+        " ",
+        "null",
+        "undefined",
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    ]
     responses = [page(client, t) for t in bad_tokens] + [client.get("/onboard/"), client.get("/onboard")]
     assert {r.status_code for r in responses} == {404}
-    assert len({r.text for r in responses}) == 1                                  # byte-identical bodies
+    assert len({r.text for r in responses}) == 1  # byte-identical bodies
     assert len({(r.headers["cache-control"], r.headers["content-type"]) for r in responses}) == 1
     body = responses[0].text
     assert "Alice" not in body and "Bob" not in body and "not valid" in body and expired.token not in body
-    assert page(client, replaced.token).status_code == 200                         # sanity: a real one still works
+    assert page(client, replaced.token).status_code == 200  # sanity: a real one still works
 
 
 def test_already_submitted_shows_thank_you_not_the_form(client):
@@ -189,7 +208,7 @@ def test_already_submitted_shows_thank_you_not_the_form(client):
     assert r.status_code == 200 and "Thank you" in r.text and "Alice" in r.text and "form will appear" not in r.text
     first = db.get_db().onboarding_links.find_one({})["used_at"]
     mark_used(db.get_db().onboarding_links.find_one({})["_id"])
-    assert db.get_db().onboarding_links.find_one({})["used_at"] == first          # idempotent: first timestamp wins
+    assert db.get_db().onboarding_links.find_one({})["used_at"] == first  # idempotent: first timestamp wins
 
 
 def test_used_link_that_was_replaced_is_invalid(client):
@@ -209,8 +228,7 @@ def test_resolve_does_hash_lookup_and_constant_time_compare(monkeypatch, client)
 
 
 def test_access_log_filter_redacts_onboarding_tokens():
-    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
-                            ("1.2.3.4:5", "GET", "/onboard/SECRETSECRETSECRETSECRETSECRETSECRET123?x=1", "1.1", 200), None)
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', ("1.2.3.4:5", "GET", "/onboard/SECRETSECRETSECRETSECRETSECRETSECRET123?x=1", "1.1", 200), None)
     assert RedactOnboardTokens().filter(rec) and "SECRET" not in rec.getMessage() and "/onboard/[redacted]" in rec.getMessage()
     other = logging.LogRecord("x", logging.INFO, "", 0, "%s", ("/admin/clock",), None)
     RedactOnboardTokens().filter(other)
@@ -220,6 +238,7 @@ def test_access_log_filter_redacts_onboarding_tokens():
 def test_nothing_in_app_logs_the_token(client, caplog):
     link = issue_link(mk())
     with caplog.at_level(logging.DEBUG):
-        page(client, link.token); page(client, "z" * 43)
+        page(client, link.token)
+        page(client, "z" * 43)
     app_logs = [r.getMessage() for r in caplog.records if not r.name.startswith(("httpx", "httpcore"))]  # httpx is the test client, not the app
     assert not any(link.token in m for m in app_logs)

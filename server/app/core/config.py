@@ -1,4 +1,5 @@
 """Configuration from environment variables (and a gitignored .env). Never logs secrets."""
+
 import os
 from pathlib import Path
 

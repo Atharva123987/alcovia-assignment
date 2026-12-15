@@ -1,4 +1,5 @@
 """Idempotent seed data."""
+
 from pymongo.database import Database
 
 from ..core.timeutil import now

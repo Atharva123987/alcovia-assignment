@@ -1,4 +1,5 @@
 """MongoDB connection management."""
+
 from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
@@ -22,10 +23,7 @@ def connect(uri: str | None = None, timeout_ms: int = 3000) -> Database:
         client.admin.command("ping")
     except PyMongoError as e:
         client.close()
-        raise DatabaseUnavailable(
-            f"Cannot reach MongoDB ({type(e).__name__}). Start it (e.g. `docker start alcovia-mongo`) "
-            "or set MONGODB_URI in server/.env."
-        ) from e
+        raise DatabaseUnavailable(f"Cannot reach MongoDB ({type(e).__name__}). Start it (e.g. `docker start alcovia-mongo`) or set MONGODB_URI in server/.env.") from e
     _client, _db = client, client.get_default_database(default="alcovia")
     return _db
 

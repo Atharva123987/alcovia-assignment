@@ -27,7 +27,7 @@ Admin panel: http://localhost:8000/admin (log in with `ADMIN_PASSWORD`). Health 
 
 **3. Fast-forward time:** open http://localhost:8000/admin/demo (Simulate payment, +1h/+4h/+12h/+24h clock buttons, Reset, Run worker now).
 
-**4. Tests** (from `server`, venv active): `pytest`. They use throwaway databases.
+**4. Tests** (from `server`, venv active): `pytest`. They use throwaway databases. Lint: `pip install -r requirements-dev.txt && ruff check . && ruff format --check .`; app: `npm run lint`.
 
 **5. Demo data** (from `server`, with `MONGODB_URI` unset): `python -m app.demo` seeds a separate `alcovia_demo` database. Start the server on it with
 ```

@@ -8,7 +8,7 @@ of the same event_key REPAIRS a half-finished enrollment):
   4. enqueue `send_onboarding_link` deduped by student id
 Whoever loses the race at step 1 (or calls again later) just re-runs 2-4, which are no-ops when done.
 """
-import re
+
 from dataclasses import dataclass
 
 from bson import ObjectId
@@ -61,9 +61,17 @@ def _assign_cro() -> str:
 
 
 def _create_student(event: dict, parent: dict, student: dict) -> None:
-    doc = {"event_key": event["event_key"], "source": event["source"], "student_name": student["name"],
-           "student_phone": student["phone"] or None, "parent_name": parent["name"], "parent_phone": parent["phone"] or None,
-           "parent_email": parent["email"] or None, "cro_id": event["cro_id"], "created_at": event["created_at"]}
+    doc = {
+        "event_key": event["event_key"],
+        "source": event["source"],
+        "student_name": student["name"],
+        "student_phone": student["phone"] or None,
+        "parent_name": parent["name"],
+        "parent_phone": parent["phone"] or None,
+        "parent_email": parent["email"] or None,
+        "cro_id": event["cro_id"],
+        "created_at": event["created_at"],
+    }
     try:
         get_db().students.update_one({"_id": event["student_id"]}, {"$setOnInsert": doc}, upsert=True)
     except DuplicateKeyError:  # a concurrent caller created it first: fine
@@ -81,8 +89,7 @@ def enroll_student(source: str, event_key: str, parent: dict, student: dict) -> 
     event_key = _clean(event_key)
     created = False
     try:  # step 1: the idempotency gate
-        db.trigger_events.insert_one({"event_key": event_key, "source": source, "student_id": ObjectId(), "cro_id": None,
-                                      "created_at": timeutil.now(), "payload": {"parent": p, "student": s}})
+        db.trigger_events.insert_one({"event_key": event_key, "source": source, "student_id": ObjectId(), "cro_id": None, "created_at": timeutil.now(), "payload": {"parent": p, "student": s}})
         created = True
     except DuplicateKeyError:
         pass
@@ -91,6 +98,6 @@ def enroll_student(source: str, event_key: str, parent: dict, student: dict) -> 
         db.trigger_events.update_one({"_id": event["_id"], "cro_id": None}, {"$set": {"cro_id": _assign_cro()}})
         event = db.trigger_events.find_one({"_id": event["_id"]})
     stored = event["payload"]  # always build from what the FIRST call recorded, never from a later differing call
-    _create_student(event, stored["parent"], stored["student"])      # step 3
-    _enqueue_link_job(event["student_id"])                            # step 4
+    _create_student(event, stored["parent"], stored["student"])  # step 3
+    _enqueue_link_job(event["student_id"])  # step 4
     return EnrollResult(db.students.find_one({"_id": event["student_id"]}), created)

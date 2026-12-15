@@ -1,12 +1,11 @@
 """Smoke test for `python -m app.demo`: seeds a THROWAWAY database (never `alcovia`), through the real flows."""
+
 import uuid
 
 import pytest
 from pymongo import MongoClient
 
 from app import db, demo
-from app.core import timeutil
-from app.core.config import mongodb_uri
 from app.services import stage as stage_svc
 from app.services.notify import attention_items
 
@@ -34,7 +33,7 @@ def test_demo_seeds_every_stage_and_never_touches_dev(name, capsys):
     before = dev_counts()
     s = demo.main(db_name=name)
     assert len(s["students"]) == 9 and s["notifications"] > 60 and s["offset_ms"] > 3 * 86_400_000
-    assert dev_counts() == before                                              # the dev database is untouched
+    assert dev_counts() == before  # the dev database is untouched
     db.init_db(f"{BASE}/{name}")
     try:
         d = db.get_db()

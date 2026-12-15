@@ -23,7 +23,7 @@ def client(monkeypatch, test_uri):
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
-        c.post("/admin/login", data={"password": "pw"}, follow_redirects=False)       # cookie session
+        c.post("/admin/login", data={"password": "pw"}, follow_redirects=False)  # cookie session
         yield c
 
 
@@ -32,8 +32,7 @@ def post(c, path, **f):
 
 
 def node_form(**kw):
-    base = {"mode": "new", "key": "extra", "text": "Extra question?", "type": "single_choice", "order": "55",
-            "options": "a|Option A\nb|Option B", "show_if": "", "exclude_if": "", "active": "on"}
+    base = {"mode": "new", "key": "extra", "text": "Extra question?", "type": "single_choice", "order": "55", "options": "a|Option A\nb|Option B", "show_if": "", "exclude_if": "", "active": "on"}
     return base | kw
 
 
@@ -68,39 +67,53 @@ def test_added_question_ordering_and_condition_both_ways(client):
     assert post(client, "/admin/questions", **node_form(key="exam_plan", text="Plan B?", order="45", show_if=cond)).status_code == 303
     no, yes = student(), student()
     for sid, v in ((no, "no"), (yes, "yes")):
-        ans(client, sid, "grade", "9"); ans(client, sid, "exam_prep", v)
+        ans(client, sid, "grade", "9")
+        ans(client, sid, "exam_prep", v)
     assert nxt(client, no)["question"]["key"] == "exam_plan" and nxt(client, no)["question"]["text"] == "Plan B?"
     assert nxt(client, yes)["question"]["key"] == "exam_which"
     asked = []
     for sid in (yes,):
         r = nxt(client, sid)
         while not r["done"]:
-            asked.append(r["question"]["key"]); q = r["question"]
+            asked.append(r["question"]["key"])
+            q = r["question"]
             r = ans(client, sid, q["key"], "hello" if q["type"] == "text" else [q["options"][0]["value"]] if q["type"] == "multi_choice" else q["options"][0]["value"]).json()
-    assert "exam_plan" not in asked                                                    # condition not met: never shown
+    assert "exam_plan" not in asked  # condition not met: never shown
 
 
 def test_text_edit_applies_immediately_to_the_student_api(client):
     sid = student()
     assert nxt(client, sid)["question"]["text"] == "Which grade is the student in?"
-    r = post(client, "/admin/questions", **node_form(mode="edit", key="grade", text="Which class are you in?", type="single_choice", order="10",
-                                                       options="\n".join(f"{o['value']}|{o['label']}" for o in stored("grade")["options"])))
+    r = post(
+        client,
+        "/admin/questions",
+        **node_form(mode="edit", key="grade", text="Which class are you in?", type="single_choice", order="10", options="\n".join(f"{o['value']}|{o['label']}" for o in stored("grade")["options"])),
+    )
     assert r.status_code == 303
     assert nxt(client, sid)["question"]["text"] == "Which class are you in?"
 
 
 # ---------- validation inline ----------
-@pytest.mark.parametrize("over,msg", [
-    ({"show_if": "{not json"}, "not valid JSON"),
-    ({"show_if": json.dumps({"q": "exam_prep", "op": "like", "value": "yes"})}, "unknown op"),
-    ({"show_if": json.dumps({"q": "ghost", "op": "answered"})}, "unknown question"),
-    ({"order": "5", "show_if": json.dumps({"q": "exam_prep", "op": "answered"})}, "EARLIER"),
-    ({"show_if": json.dumps({"q": "exam_prep", "op": "eq", "value": "maybe"})}, "not among the options"),
-    ({"exclude_if": json.dumps({"all": []})}, "non-empty list"),
-    ({"options": "a|A"}, "at least 2"), ({"options": "justvalue\nb|B"}, "value|Label"),
-    ({"options": "a|A\na|Again"}, "duplicate option"), ({"order": "abc"}, "whole number"), ({"order": "10"}, "duplicate order"),
-    ({"key": "Bad Key"}, "slug"), ({"text": ""}, "text must be"), ({"type": "radio"}, "type must be"), ({"key": "grade"}, "already exists"),
-])
+@pytest.mark.parametrize(
+    "over,msg",
+    [
+        ({"show_if": "{not json"}, "not valid JSON"),
+        ({"show_if": json.dumps({"q": "exam_prep", "op": "like", "value": "yes"})}, "unknown op"),
+        ({"show_if": json.dumps({"q": "ghost", "op": "answered"})}, "unknown question"),
+        ({"order": "5", "show_if": json.dumps({"q": "exam_prep", "op": "answered"})}, "EARLIER"),
+        ({"show_if": json.dumps({"q": "exam_prep", "op": "eq", "value": "maybe"})}, "not among the options"),
+        ({"exclude_if": json.dumps({"all": []})}, "non-empty list"),
+        ({"options": "a|A"}, "at least 2"),
+        ({"options": "justvalue\nb|B"}, "value|Label"),
+        ({"options": "a|A\na|Again"}, "duplicate option"),
+        ({"order": "abc"}, "whole number"),
+        ({"order": "10"}, "duplicate order"),
+        ({"key": "Bad Key"}, "slug"),
+        ({"text": ""}, "text must be"),
+        ({"type": "radio"}, "type must be"),
+        ({"key": "grade"}, "already exists"),
+    ],
+)
 def test_invalid_input_is_400_inline_values_kept_and_nothing_saved(client, over, msg):
     before = db.get_db().question_nodes.count_documents({})
     r = post(client, "/admin/questions", **(node_form(text="My <kept> text") | over))
@@ -108,12 +121,12 @@ def test_invalid_input_is_400_inline_values_kept_and_nothing_saved(client, over,
         assert r.status_code == 400 and msg in r.text
         return
     assert r.status_code == 400 and msg in r.text.replace("&#34;", '"').replace("&#39;", "'")
-    assert "My &lt;kept&gt; text" in r.text                                              # entered values kept (and escaped)
+    assert "My &lt;kept&gt; text" in r.text  # entered values kept (and escaped)
     assert db.get_db().question_nodes.count_documents({}) == before
 
 
 def test_edit_that_breaks_dependants_is_rejected_with_a_clear_message(client):
-    opts = "no|No\nmaybe|Maybe"                                                          # drops 'yes' that exam_which relies on
+    opts = "no|No\nmaybe|Maybe"  # drops 'yes' that exam_which relies on
     r = post(client, "/admin/questions", **node_form(mode="edit", key="exam_prep", text="Exam?", order="20", options=opts))
     assert r.status_code == 400 and "not among the options" in r.text
     assert [o["value"] for o in stored("exam_prep")["options"]] == ["yes", "no"]
@@ -133,7 +146,8 @@ def test_delete_blocked_when_referenced_and_works_when_not(client):
 # ---------- edit page / answers ----------
 def test_edit_page_shows_answered_count_and_edit_keeps_answers(client):
     a, b = student(), student()
-    ans(client, a, "grade", "9"); ans(client, b, "grade", "10")
+    ans(client, a, "grade", "9")
+    ans(client, b, "grade", "10")
     page = client.get("/admin/questions/grade")
     assert page.status_code == 200 and "2 student(s) have answered" in page.text and "readonly" in page.text
     opts = "\n".join(f"{o['value']}|{o['label']}" for o in stored("grade")["options"])
@@ -144,12 +158,12 @@ def test_edit_page_shows_answered_count_and_edit_keeps_answers(client):
 
 # ---------- reorder ----------
 def test_move_up_and_down_swaps_orders_and_keeps_tree_valid(client):
-    assert post(client, "/admin/questions/interests/move", direction="up").status_code == 303        # interests(60) <-> study_goal(50)
+    assert post(client, "/admin/questions/interests/move", direction="up").status_code == 303  # interests(60) <-> study_goal(50)
     assert stored("interests")["order"] == 50 and stored("study_goal")["order"] == 60
     Q.validate_tree(Q.list_nodes())
     assert post(client, "/admin/questions/interests/move", direction="down").status_code == 303
     assert stored("interests")["order"] == 60 and stored("study_goal")["order"] == 50
-    assert post(client, "/admin/questions/grade/move", direction="up").status_code == 303            # already first: no-op
+    assert post(client, "/admin/questions/grade/move", direction="up").status_code == 303  # already first: no-op
     assert stored("grade")["order"] == 10
     assert post(client, "/admin/questions/grade/move", direction="sideways").status_code == 400
     assert post(client, "/admin/questions/ghost/move", direction="up").status_code == 400
@@ -157,7 +171,7 @@ def test_move_up_and_down_swaps_orders_and_keeps_tree_valid(client):
 
 def test_move_that_would_break_a_condition_is_rejected_and_changes_nothing(client):
     before = {n["key"]: n["order"] for n in Q.list_nodes()}
-    r = post(client, "/admin/questions/exam_which/move", direction="up")                              # above exam_prep it depends on? 20 <-> 30: yes
+    r = post(client, "/admin/questions/exam_which/move", direction="up")  # above exam_prep it depends on? 20 <-> 30: yes
     assert r.status_code == 400 and "EARLIER" in r.text
     r = post(client, "/admin/questions/exam_prep/move", direction="down")
     assert r.status_code == 400 and {n["key"]: n["order"] for n in Q.list_nodes()} == before
@@ -165,7 +179,9 @@ def test_move_that_would_break_a_condition_is_rejected_and_changes_nothing(clien
 
 # ---------- auth ----------
 def test_auth_cases(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         for path in ("/admin/questions", "/admin/questions/new", "/admin/questions/grade", "/admin/questions/preview"):
             r = c.get(path, follow_redirects=False)
@@ -176,15 +192,17 @@ def test_auth_cases(monkeypatch, test_uri):
         assert c.get("/admin/api/questions").status_code == 401
         assert c.put("/admin/api/questions/x", json={}).status_code == 401 and c.delete("/admin/api/questions/x").status_code == 401
         assert c.get("/admin/api/questions", headers={"X-App-Secret": "dev_app_secret"}).status_code == 401
-        assert c.get("/admin/questions", headers=HA).status_code == 200                              # header auth on pages
+        assert c.get("/admin/questions", headers=HA).status_code == 200  # header auth on pages
         assert c.post("/admin/questions", content=urlencode(node_form()), headers={**FORM, **HA}, follow_redirects=False).status_code == 303
         assert db.get_db().question_nodes.find_one({"key": "extra"})
         c.post("/admin/login", data={"password": "pw"})
-        assert c.get("/admin/questions").status_code == 200                                          # cookie auth
+        assert c.get("/admin/questions").status_code == 200  # cookie auth
 
 
 def test_session_cookie_is_samesite_strict_httponly(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         h = c.post("/admin/login", data={"password": "pw"}, follow_redirects=False).headers["set-cookie"].lower()
         assert "samesite=strict" in h and "httponly" in h
@@ -203,7 +221,9 @@ def test_list_page_content_nav_and_autoescape(client):
 
 
 def test_login_page_has_no_nav(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         assert "Grant trial" not in c.get("/admin/login").text
 

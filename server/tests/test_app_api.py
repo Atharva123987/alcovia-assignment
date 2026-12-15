@@ -49,7 +49,7 @@ def test_first_login_records_the_fact_and_one_event_row(client):
     assert s["first_app_login_at"] is not None and abs((s["first_app_login_at"] - timeutil.now()).total_seconds()) < 30
     ev = events(sid, "first_login")
     assert len(ev) == 1 and ev[0]["at"] == s["first_app_login_at"] and ev[0]["device"] == "Pixel 7 / Android 14"
-    assert not any(k in s for k in ("stage", "status", "onboarding_stage"))          # stage is derived later, never stored
+    assert not any(k in s for k in ("stage", "status", "onboarding_stage"))  # stage is derived later, never stored
 
 
 def test_second_call_keeps_first_timestamp_and_one_row(client):
@@ -65,7 +65,8 @@ def test_ten_concurrent_calls_one_winner_one_row(client):
     sid = mk()
     out = []
     ts = [threading.Thread(target=lambda: out.append(login(client, sid))) for _ in range(10)]
-    [t.start() for t in ts]; [t.join() for t in ts]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
     assert all(r.status_code == 200 for r in out)
     assert [r.json()["first_login"] for r in out].count(True) == 1
     assert len(events(sid, "first_login")) == 1
@@ -81,9 +82,9 @@ def test_missing_or_wrong_secret_is_401_and_writes_nothing(client):
 
 def test_secrets_are_not_interchangeable(client):
     sid = mk()
-    assert login(client, sid, headers=ADMIN).status_code == 401                          # the admin password does not unlock the app API
+    assert login(client, sid, headers=ADMIN).status_code == 401  # the admin password does not unlock the app API
     assert login(client, sid, headers={"X-App-Secret": "pw"}).status_code == 401
-    assert client.get("/admin/ping", headers=AH).status_code == 401                      # the app secret does not unlock admin
+    assert client.get("/admin/ping", headers=AH).status_code == 401  # the app secret does not unlock admin
     assert client.get("/admin/settings", headers={"X-App-Secret": "dev_app_secret"}).status_code == 401
     assert client.post("/admin/dev/simulate-first-login", json={"student_id": str(sid)}, headers=AH).status_code == 401
     assert student(sid).get("first_app_login_at") is None
@@ -150,7 +151,7 @@ def test_installed_ping_is_idempotent_and_separate(client):
 
 def test_event_row_is_repaired_if_a_crash_lost_it(client):
     sid = mk()
-    db.get_db().students.update_one({"_id": sid}, {"$set": {"first_app_login_at": timeutil.now()}})   # student updated, event never written
+    db.get_db().students.update_one({"_id": sid}, {"$set": {"first_app_login_at": timeutil.now()}})  # student updated, event never written
     assert events(sid) == []
     r = login(client, sid)
     assert r.json()["first_login"] is False and len(events(sid, "first_login")) == 1
@@ -159,6 +160,7 @@ def test_event_row_is_repaired_if_a_crash_lost_it(client):
 
 def test_unique_index_blocks_duplicate_event_rows(client):
     from pymongo.errors import DuplicateKeyError
+
     sid = mk()
     login(client, sid)
     with pytest.raises(DuplicateKeyError):

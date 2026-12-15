@@ -1,0 +1,15 @@
+# Ruff config (dev tool; install via requirements-dev.txt). Run from server/: ruff check . ; ruff format --check .
+line-length = 200            # the code base uses long, dense lines; 200 keeps formatting churn low
+target-version = "py311"
+extend-exclude = [".venv", "__pycache__", ".reference-ts"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.Query"]   # FastAPI's parameter-default idiom
+
+[lint.per-file-ignores]
+"app/db/__init__.py" = ["F401"]       # deliberate re-exports (from app import db; db.get_db(), db.init_db() ...)
+"app/services/templates.py" = ["E501"]  # three seeded default message bodies are single long strings; wrapping would change the text
+"tests/*" = ["B008", "B023", "E731", "E741"]  # B008: test helper defaults; B023: closures used inside the same loop iteration; E731/E741: short throwaway lambdas and `l` in tests

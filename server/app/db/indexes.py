@@ -1,10 +1,23 @@
 """Collections and indexes. Unique indexes double as the idempotency backstop."""
+
 from pymongo import ASCENDING, DESCENDING
 from pymongo.database import Database
 
 COLLECTIONS = [
-    "students", "cros", "trigger_events", "onboarding_links", "jobs", "notifications",
-    "settings", "templates", "question_nodes", "answers", "llm_phrasings", "app_events", "engagement_events", "admin_actions",
+    "students",
+    "cros",
+    "trigger_events",
+    "onboarding_links",
+    "jobs",
+    "notifications",
+    "settings",
+    "templates",
+    "question_nodes",
+    "answers",
+    "llm_phrasings",
+    "app_events",
+    "engagement_events",
+    "admin_actions",
 ]
 
 # (collection, keys, options). Unique indexes double as the idempotency backstop for later tasks.
@@ -29,12 +42,10 @@ INDEXES = [
     ("llm_phrasings", [("student_id", ASCENDING), ("question_key", ASCENDING), ("ctx", ASCENDING), ("text_hash", ASCENDING)], {"unique": True}),
     ("app_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
     # one first_login / installed row per student, however often the app calls
-    ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)],
-     {"unique": True, "partialFilterExpression": {"type": {"$in": ["first_login", "installed"]}}}),
+    ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)], {"unique": True, "partialFilterExpression": {"type": {"$in": ["first_login", "installed"]}}}),
     ("engagement_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
     # one study log per student per IST day (the server picks the date)
-    ("engagement_events", [("student_id", ASCENDING), ("type", ASCENDING), ("date", ASCENDING)],
-     {"unique": True, "partialFilterExpression": {"type": "study_log"}}),
+    ("engagement_events", [("student_id", ASCENDING), ("type", ASCENDING), ("date", ASCENDING)], {"unique": True, "partialFilterExpression": {"type": "study_log"}}),
     ("admin_actions", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
     # one admin action per rendered resend button (double-click / double-submit protection)
     ("admin_actions", [("click_token", ASCENDING)], {"unique": True, "partialFilterExpression": {"click_token": {"$type": "string"}}}),

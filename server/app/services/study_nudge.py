@@ -14,14 +14,16 @@ pushed from 22:00 to 08:00 evaluates the new day):
 `inactivity_days`: nudges start once the consecutive missed days INCLUDING today reach it (default 1 = from the first missed day).
 Students are processed in `BATCH` pages (by _id) with ONE aggregate per page; every message has an idempotency key, so a re-run
 (crash, double run) sends nothing twice. Next steps (not built): class / mentor session tracking as more engagement event types."""
+
 import logging
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from ..core import timeutil
 from ..db import get_db
 from ..workers import queue
 from ..workers.registry import register
-from . import engagement, stage as stage_svc
+from . import engagement
+from . import stage as stage_svc
 from .notify import notify
 from .quiet_hours import next_allowed_time
 from .settings import get_settings
@@ -29,8 +31,21 @@ from .settings import get_settings
 log = logging.getLogger("study_nudge")
 DAILY_JOB, PARENT_JOB = "study_nudge_daily", "study_nudge_parent"
 BATCH = 100
-PROJECTION = {"parent_name": 1, "parent_phone": 1, "parent_email": 1, "student_name": 1, "student_phone": 1, "cro_id": 1, "onboarding_completed_at": 1,
-              "paused": 1, "created_at": 1, "link_sent_at": 1, "form_completed_at": 1, "app_link_sent_at": 1, "first_app_login_at": 1}
+PROJECTION = {
+    "parent_name": 1,
+    "parent_phone": 1,
+    "parent_email": 1,
+    "student_name": 1,
+    "student_phone": 1,
+    "cro_id": 1,
+    "onboarding_completed_at": 1,
+    "paused": 1,
+    "created_at": 1,
+    "link_sent_at": 1,
+    "form_completed_at": 1,
+    "app_link_sent_at": 1,
+    "first_app_login_at": 1,
+}
 
 
 def _hhmm(s: str) -> tuple[int, int]:
@@ -65,8 +80,12 @@ def ensure_daily_job() -> bool:
     if queue.enqueue(DAILY_JOB, f"{DAILY_JOB}:{day}", run_at=run_at, payload={"date": day}):
         return True
     # that date's job exists but is finished/failed (chain broke): re-arm it rather than leave no daily job
-    return db.jobs.update_one({"dedupe_key": f"{DAILY_JOB}:{day}", "status": {"$in": ["done", "failed"]}},
-                              {"$set": {"status": "pending", "run_at": run_at, "attempts": 0}, "$unset": {"last_error": ""}}).modified_count == 1
+    return (
+        db.jobs.update_one(
+            {"dedupe_key": f"{DAILY_JOB}:{day}", "status": {"$in": ["done", "failed"]}}, {"$set": {"status": "pending", "run_at": run_at, "attempts": 0}, "$unset": {"last_error": ""}}
+        ).modified_count
+        == 1
+    )
 
 
 def _ctx(student: dict, **extra) -> dict:
@@ -79,8 +98,9 @@ def _parent_nudge(student: dict, today: str, missed: int, reason: str | None = N
     if not (student.get("parent_phone") or student.get("parent_email")):
         return None
     channels = ["sms", "whatsapp"] if student.get("parent_phone") else ["email"]
-    return notify(sid, "parent", "study_nudge_parent", "nudge_parent", f"study-nudge:{sid}:{today}:parent", channels=channels,
-                  variables={"missed_days": missed}, extra={"reason": reason} if reason else None)
+    return notify(
+        sid, "parent", "study_nudge_parent", "nudge_parent", f"study-nudge:{sid}:{today}:parent", channels=channels, variables={"missed_days": missed}, extra={"reason": reason} if reason else None
+    )
 
 
 def _process(student: dict, last: str | None, today: str, now: datetime, cfg: dict, counts: dict) -> None:
@@ -94,15 +114,13 @@ def _process(student: dict, last: str | None, today: str, now: datetime, cfg: di
         return
     if student.get("student_phone"):
         notify(sid, "student", "study_nudge_student", "nudge_student", f"study-nudge:{sid}:{today}:student", channels=["sms", "whatsapp"], variables={"missed_days": missed + 1})
-        queue.enqueue(PARENT_JOB, f"{PARENT_JOB}:{sid}:{today}", run_at=next_allowed_time(now + timedelta(hours=cfg["study_parent_delay_hours"]), cfg),
-                      payload={"student_id": str(sid), "date": today})
+        queue.enqueue(PARENT_JOB, f"{PARENT_JOB}:{sid}:{today}", run_at=next_allowed_time(now + timedelta(hours=cfg["study_parent_delay_hours"]), cfg), payload={"student_id": str(sid), "date": today})
         counts["student_nudged"] += 1
-    else:                                                       # nobody to nudge directly: go straight to the parent
+    else:  # nobody to nudge directly: go straight to the parent
         if _parent_nudge(student, today, missed + 1, reason="student_no_phone") is not None:
             counts["parent_nudged"] += 1
     if missed >= cfg["study_cro_after_days"]:
-        notify(sid, "cro", "study_escalation", "study_escalation_cro", f"study-escalation:{sid}:{start}",
-               variables=_ctx(student, last_log=last or "never", days_inactive=missed, streak_start=start))
+        notify(sid, "cro", "study_escalation", "study_escalation_cro", f"study-escalation:{sid}:{start}", variables=_ctx(student, last_log=last or "never", days_inactive=missed, streak_start=start))
         counts["escalated"] += 1
 
 
@@ -122,7 +140,7 @@ def run_daily(now: datetime | None = None) -> dict:
             counts["checked"] += 1
             try:
                 _process(s, last.get(s["_id"]), today, now, cfg, counts)
-            except Exception:                                   # one bad student must not stop the rest; the job then retries (keys make it safe)
+            except Exception:  # one bad student must not stop the rest; the job then retries (keys make it safe)
                 log.exception("study nudge failed for %s", s["_id"])
                 counts["failed"] = counts.get("failed", 0) + 1
         after = page[-1]["_id"]
@@ -137,7 +155,7 @@ def run_parent_followup(student_id, day: str, now: datetime | None = None) -> st
     if s.get("paused"):
         return "paused"
     if engagement.today_ist(now) != day:
-        return "stale"                                          # pushed past midnight by quiet hours: the next daily run owns the new day
+        return "stale"  # pushed past midnight by quiet hours: the next daily run owns the new day
     last = engagement.last_log_dates([student_id]).get(student_id)
     if last == day:
         return "logged"
@@ -149,7 +167,7 @@ def run_parent_followup(student_id, day: str, now: datetime | None = None) -> st
 @register(DAILY_JOB)
 def _daily(job: dict):
     run = run_daily()
-    schedule_next_daily()                                       # even if some students failed: tomorrow's job must exist
+    schedule_next_daily()  # even if some students failed: tomorrow's job must exist
     if run.get("failed"):
         raise RuntimeError(f"study nudge failed for {run['failed']} student(s); will retry")
 
@@ -157,4 +175,5 @@ def _daily(job: dict):
 @register(PARENT_JOB)
 def _followup(job: dict):
     from bson import ObjectId
+
     run_parent_followup(ObjectId(job["payload"]["student_id"]), job["payload"]["date"])

@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,7 +27,7 @@ def client(monkeypatch, test_uri):
 
 
 def drift(n):  # how far now() is ahead of the real clock
-    return n - datetime.now(timezone.utc)
+    return n - datetime.now(UTC)
 
 
 def test_now_is_real_time_by_default(database):
@@ -65,10 +65,22 @@ def test_reset_returns_offset_to_zero(client):
     assert abs(drift(timeutil.now())) < timedelta(seconds=2)
 
 
-@pytest.mark.parametrize("body", [
-    {}, {"hours": 0}, {"minutes": 0}, {"hours": 0, "minutes": 0}, {"hours": -1}, {"minutes": -5},
-    {"hours": 5, "minutes": -1}, {"hours": "abc"}, {"hours": None}, {"hours": 1e9}, {"hours": 0.0000001},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"hours": 0},
+        {"minutes": 0},
+        {"hours": 0, "minutes": 0},
+        {"hours": -1},
+        {"minutes": -5},
+        {"hours": 5, "minutes": -1},
+        {"hours": "abc"},
+        {"hours": None},
+        {"hours": 1e9},
+        {"hours": 0.0000001},
+    ],
+)
 def test_invalid_advance_rejected_and_offset_unchanged(client, body):
     assert client.post("/admin/clock/advance", json=body, headers=H).status_code == 422
     assert client.get("/admin/clock", headers=H).json()["offset_ms"] == 0
@@ -89,13 +101,13 @@ def test_clock_endpoints_require_admin(client):
 
 
 # ---- IST helpers ----
-INSTANT = datetime(2026, 12, 14, 4, 30, tzinfo=timezone.utc)  # = 10:00 IST
+INSTANT = datetime(2026, 12, 14, 4, 30, tzinfo=UTC)  # = 10:00 IST
 
 
 def test_ist_formatting_fixed_values():
     assert timeutil.fmt_ist(INSTANT) == "2026-12-14 10:00 IST"
-    assert timeutil.fmt_ist(datetime(2026, 12, 14, 19, 0, tzinfo=timezone.utc)) == "2026-12-15 00:30 IST"  # date rolls over
-    assert timeutil.ist_date(datetime(2026, 12, 14, 18, 29, tzinfo=timezone.utc)) == "2026-12-14"
+    assert timeutil.fmt_ist(datetime(2026, 12, 14, 19, 0, tzinfo=UTC)) == "2026-12-15 00:30 IST"  # date rolls over
+    assert timeutil.ist_date(datetime(2026, 12, 14, 18, 29, tzinfo=UTC)) == "2026-12-14"
     assert timeutil.from_ist(2026, 12, 14, 10, 0) == INSTANT
     assert timeutil.to_ist(INSTANT).utcoffset() == timedelta(hours=5, minutes=30)
 
@@ -130,6 +142,5 @@ def test_ist_results_identical_under_different_process_timezones():
 
 def test_no_direct_wall_clock_calls_outside_timeutil():
     bad = re.compile(r"datetime\.(now|utcnow|today)\(|time\.time\(\)|date\.today\(")
-    offenders = [str(p.relative_to(APP_DIR)) for p in APP_DIR.rglob("*.py")
-                 if p.name != "timeutil.py" and bad.search(p.read_text(encoding="utf-8"))]
+    offenders = [str(p.relative_to(APP_DIR)) for p in APP_DIR.rglob("*.py") if p.name != "timeutil.py" and bad.search(p.read_text(encoding="utf-8"))]
     assert offenders == []

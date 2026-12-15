@@ -9,6 +9,7 @@ Safety: it DROPS and recreates only the demo database, so it is re-runnable. It 
 "demo" or "test", and the database named in MONGODB_URI (your dev DB, `alcovia` by default) is never touched, whatever the flags.
 The fast-forward clock offset lives in that demo DB (so the dev DB's clock is untouched); it is left at its final value, printed
 at the end, and can be reset from /admin/demo or `POST /admin/clock/reset`."""
+
 import argparse
 import os
 import re
@@ -22,11 +23,12 @@ from . import db
 from .core import timeutil
 from .core.config import base_url, mongodb_uri
 from .core.timeutil import IST
-from .services import admin_actions, app_events, engagement, onboarding_form, payments, question_engine as qe, study_nudge
+from .services import admin_actions, app_events, engagement, onboarding_form, payments, study_nudge
+from .services import question_engine as qe
 from .services.enrollment import enroll_student
 from .services.links import resolve_link
 from .services.onboarding_link import latest_sent_url
-from .workers import queue, worker
+from .workers import worker
 
 DEFAULT_DEMO_DB = "alcovia_demo"
 
@@ -94,6 +96,7 @@ def pay(tag: str, parent: str, student: str, phone: str = "+919811112345", email
     out = payments.simulate_payment(f"pay_demo_{tag}", parent_name=parent, parent_phone=phone, parent_email=email, student_name=student, student_phone=student_phone)
     assert out["webhook_status"] == 200, out
     from bson import ObjectId
+
     return ObjectId(out["result"]["student_id"])
 
 
@@ -133,39 +136,50 @@ def seed(summary: dict) -> None:
     trial = enroll_student("trial", "trial:demo-tara", {"name": "Tara's Mother", "phone": "+919811100005", "email": "tara.mom@example.com"}, {"name": "Tara (trial)", "phone": ""}).student["_id"]
     advance_to(ist_at(0, 9, 30))
     # ---- Day 1: forms, installs, first logins
-    advance_to(ist_at(0, 10, 30)); submit_form(farhan, "+919822200002")
-    advance_to(ist_at(0, 11, 0)); submit_form(ira, "+919822200003"); submit_form(om, "+919822200004")
+    advance_to(ist_at(0, 10, 30))
+    submit_form(farhan, "+919822200002")
+    advance_to(ist_at(0, 11, 0))
+    submit_form(ira, "+919822200003")
+    submit_form(om, "+919822200004")
     advance_to(ist_at(0, 12, 0))
     for sid in (ira, om):
         app_events.record_first_login(sid, "demo-phone")
-    answer(ira, upto=3)                                                 # Ira stops half way: "Installed and logged in"
-    answer(om)                                                          # Om finishes: Onboarded (no exam branch: she said no)
+    answer(ira, upto=3)  # Ira stops half way: "Installed and logged in"
+    answer(om)  # Om finishes: Onboarded (no exam branch: she said no)
     advance_to(ist_at(0, 14, 0))
     # ---- Days 2-3: Om logs study sessions; the others are reminded (or not) by the real engine
     study_nudge.ensure_daily_job()
     for day in (1, 2):
-        advance_to(ist_at(day, 12, 0)); engagement.record_study_log(om, "Maths practice")
+        advance_to(ist_at(day, 12, 0))
+        engagement.record_study_log(om, "Maths practice")
     # ---- Day 3: a paused student (paused straight away, so no reminders ever go out for her)
     advance_to(ist_at(2, 10, 0))
     pia = pay("pia", "Pia's Mother", "Pia (paused)", "+919811100006", "pia.mom@example.com")
-    advance_to(ist_at(2, 10, 5)); admin_actions.pause(pia)
+    advance_to(ist_at(2, 10, 5))
+    admin_actions.pause(pia)
     # ---- Day 4 morning: failure cases and the freshest payment
     advance_to(ist_at(3, 9, 0))
     bhavin = pay("bhavin", "Bhavin's Mother", "Bhavin (bad phone)", "+919811110000", "bhavin.mom@example.com")
     bina = pay("bina", "Bina's Father", "Bina (bounced email)", "+919811100008", "bina.dad@bounce.test")
     jay = pay("jay", "Jay's Mother", "Jay (just paid)", "+919811100009", "jay.mom@example.com")
     advance_to(ist_at(3, 11, 0))
-    for label, sid, intent in [("Esha (unresponsive)", esha, "escalated: six reminders, then one CRO message"), ("Farhan (app link sent)", farhan, "form done, never installed: install reminders 6/6 then escalated"),
-                               ("Ira (mid-onboarding)", ira, "logged in, 3 answers given"), ("Om (onboarded)", om, "onboarded, 2 study logs (day 2 and 3)"),
-                               ("Tara (trial)", trial, "trial grant that never answered: form reminders 6/6 then escalated"), ("Pia (paused)", pia, "paused: no reminders"),
-                               ("Bhavin (bad phone)", bhavin, "phone ends 0000: SMS and WhatsApp fail, email works"),
-                               ("Bina (bounced email)", bina, "email bounces: failed message in attention"), ("Jay (just paid)", jay, "just paid: link sent")]:
+    for label, sid, intent in [
+        ("Esha (unresponsive)", esha, "escalated: six reminders, then one CRO message"),
+        ("Farhan (app link sent)", farhan, "form done, never installed: install reminders 6/6 then escalated"),
+        ("Ira (mid-onboarding)", ira, "logged in, 3 answers given"),
+        ("Om (onboarded)", om, "onboarded, 2 study logs (day 2 and 3)"),
+        ("Tara (trial)", trial, "trial grant that never answered: form reminders 6/6 then escalated"),
+        ("Pia (paused)", pia, "paused: no reminders"),
+        ("Bhavin (bad phone)", bhavin, "phone ends 0000: SMS and WhatsApp fail, email works"),
+        ("Bina (bounced email)", bina, "email bounces: failed message in attention"),
+        ("Jay (just paid)", jay, "just paid: link sent"),
+    ]:
         S.append({"name": label, "id": str(sid), "what": intent})
 
 
 def main(db_name: str | None = None, argv: list[str] | None = None) -> dict:
     """Reset + seed. `db_name` overrides DEMO_DB / the default (used by the smoke test). Returns a summary dict."""
-    args = argparse.ArgumentParser(prog="python -m app.demo", description=__doc__.split("\n\n")[0]).parse_args(argv if argv is not None else [])
+    argparse.ArgumentParser(prog="python -m app.demo", description=__doc__.split("\n\n")[0]).parse_args(argv if argv is not None else [])
     name = db_name or os.environ.get("DEMO_DB") or DEFAULT_DEMO_DB
     check_name(name)
     uri = demo_uri(name)
@@ -175,13 +189,18 @@ def main(db_name: str | None = None, argv: list[str] | None = None) -> dict:
     client.drop_database(name)
     client.close()
     from . import main as _main  # noqa: F401  (imports register every job handler)
+
     db.init_db(uri)
     summary = {"db": name, "students": []}
     try:
         seed(summary)
         d = db.get_db()
-        summary |= {"notifications": d.notifications.count_documents({}), "failed": d.notifications.count_documents({"status": "failed"}),
-                    "offset_ms": timeutil.get_offset_ms(), "now_ist": timeutil.fmt_ist(timeutil.now())}
+        summary |= {
+            "notifications": d.notifications.count_documents({}),
+            "failed": d.notifications.count_documents({"status": "failed"}),
+            "offset_ms": timeutil.get_offset_ms(),
+            "now_ist": timeutil.fmt_ist(timeutil.now()),
+        }
     finally:
         db.close()
     return summary
@@ -192,7 +211,7 @@ def report(s: dict) -> None:
     for st in s["students"]:
         print(f"  - {st['name']:<26} {st['what']}\n      /admin/students/{st['id']}")
     print(f"\nApp clock is fast-forwarded: now = {s['now_ist']} (offset {s['offset_ms']} ms, stored in the demo DB). Reset it any time: POST /admin/clock/reset or the Demo tools page.")
-    print(f"\nStart the server on this database (from server/):")
+    print("\nStart the server on this database (from server/):")
     print(f"  PowerShell:  $env:MONGODB_URI='mongodb://localhost:27017/{s['db']}'; .\\.venv\\Scripts\\uvicorn app.main:app")
     print(f"  bash:        MONGODB_URI=mongodb://localhost:27017/{s['db']} ./.venv/Scripts/uvicorn app.main:app")
     print(f"Then open {base_url()}/admin/login (password: the ADMIN_PASSWORD from your .env, default 'admin' if unset) -> Pipeline, Needs attention, Outbox, Demo tools.")

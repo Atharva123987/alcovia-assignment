@@ -31,11 +31,12 @@ def test_seed_loads_once_and_is_a_valid_tree(database):
 
 def test_restart_does_not_duplicate_and_edits_survive(database):
     Q.upsert_node({**{k: v for k, v in col().find_one({"key": "grade"}).items() if k != "_id"}, "text": "Edited grade text?"})
-    col().delete_one({"key": "mentor_pref"})                       # a seed question missing in an existing dev DB
-    seed(db.get_db()); seed(db.get_db())
+    col().delete_one({"key": "mentor_pref"})  # a seed question missing in an existing dev DB
+    seed(db.get_db())
+    seed(db.get_db())
     assert col().count_documents({}) == 10
     assert col().find_one({"key": "grade"})["text"] == "Edited grade text?"
-    assert col().find_one({"key": "mentor_pref"}) is not None     # missing one merged back by key
+    assert col().find_one({"key": "mentor_pref"}) is not None  # missing one merged back by key
 
 
 def test_competitive_exam_branch_is_pure_data(database):
@@ -52,18 +53,32 @@ def test_competitive_exam_branch_is_pure_data(database):
 def test_valid_nodes_pass():
     base = nodes()
     Q.validate_node(node(show_if=E), base)
-    Q.validate_node(node(show_if={"any": [{"q": "grade", "op": "in", "value": ["11", "12"]}, {"not": {"q": "interests", "op": "answered"}}]},
-                         exclude_if={"q": "exam_which", "op": "not_in", "value": ["other"]}), base)
+    Q.validate_node(
+        node(show_if={"any": [{"q": "grade", "op": "in", "value": ["11", "12"]}, {"not": {"q": "interests", "op": "answered"}}]}, exclude_if={"q": "exam_which", "op": "not_in", "value": ["other"]}),
+        base,
+    )
     Q.validate_node(node(type="single_choice", options=[{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]), base)
 
 
-@pytest.mark.parametrize("bad,why", [
-    ({"key": "Bad Key"}, "slug"), ({"key": ""}, "slug"), ({"key": "1abc"}, "slug"), ({"key": 5}, "slug"),
-    ({"text": ""}, "text"), ({"text": "x" * 301}, "text"), ({"type": "radio"}, "type"),
-    ({"order": "5"}, "order"), ({"order": -1}, "order"), ({"order": True}, "order"), ({"active": "yes"}, "active"),
-    ({"options": [{"value": "a", "label": "A"}]}, "text question has no options"),
-    ({"show_if": "x"}, "object"), ({"exclude_if": []}, "object"),
-])
+@pytest.mark.parametrize(
+    "bad,why",
+    [
+        ({"key": "Bad Key"}, "slug"),
+        ({"key": ""}, "slug"),
+        ({"key": "1abc"}, "slug"),
+        ({"key": 5}, "slug"),
+        ({"text": ""}, "text"),
+        ({"text": "x" * 301}, "text"),
+        ({"type": "radio"}, "type"),
+        ({"order": "5"}, "order"),
+        ({"order": -1}, "order"),
+        ({"order": True}, "order"),
+        ({"active": "yes"}, "active"),
+        ({"options": [{"value": "a", "label": "A"}]}, "text question has no options"),
+        ({"show_if": "x"}, "object"),
+        ({"exclude_if": []}, "object"),
+    ],
+)
 def test_bad_shape_rejected(bad, why):
     with pytest.raises(Q.TreeError, match=why):
         Q.validate_node(node(**bad), nodes())
@@ -74,32 +89,47 @@ def test_not_a_dict_rejected():
         Q.validate_node("nope", [])
 
 
-@pytest.mark.parametrize("opts,why", [
-    ([], "at least 2"), ([{"value": "a", "label": "A"}], "at least 2"),
-    ([{"value": "a", "label": "A"}, {"value": "a", "label": "B"}], "duplicate option"),
-    ([{"value": "a"}, {"value": "b", "label": "B"}], "value,label"),
-    ([{"value": "", "label": "A"}, {"value": "b", "label": "B"}], "non-empty"),
-    ([{"value": "a", "label": "A", "x": 1}, {"value": "b", "label": "B"}], "value,label"),
-    (["a", "b"], "value,label"),
-])
+@pytest.mark.parametrize(
+    "opts,why",
+    [
+        ([], "at least 2"),
+        ([{"value": "a", "label": "A"}], "at least 2"),
+        ([{"value": "a", "label": "A"}, {"value": "a", "label": "B"}], "duplicate option"),
+        ([{"value": "a"}, {"value": "b", "label": "B"}], "value,label"),
+        ([{"value": "", "label": "A"}, {"value": "b", "label": "B"}], "non-empty"),
+        ([{"value": "a", "label": "A", "x": 1}, {"value": "b", "label": "B"}], "value,label"),
+        (["a", "b"], "value,label"),
+    ],
+)
 def test_choice_options_rules(opts, why):
     with pytest.raises(Q.TreeError, match=why):
         Q.validate_node(node(type="single_choice", options=opts), [])
 
 
-@pytest.mark.parametrize("cond,why", [
-    ({}, "non-empty object"), ({"q": "grade", "op": "like", "value": "9"}, "unknown op"),
-    ({"q": "grade", "value": "9"}, "unknown op"), ({"q": "ghost", "op": "eq", "value": "x"}, "unknown question"),
-    ({"q": "grade", "op": "eq", "value": "99"}, "not among the options"),
-    ({"q": "grade", "op": "in", "value": ["9", "99"]}, "not among the options"),
-    ({"q": "grade", "op": "in", "value": "9"}, "non-empty list"), ({"q": "grade", "op": "in", "value": []}, "non-empty list"),
-    ({"q": "grade", "op": "eq"}, "needs a value"), ({"q": "grade", "op": "answered", "value": "9"}, "no value"),
-    ({"q": "grade", "op": "eq", "value": 9}, "non-empty strings"), ({"q": "grade", "op": "eq", "value": ["9"]}, "non-empty strings"),
-    ({"q": "grade", "op": "eq", "value": "9", "extra": 1}, "unknown field"),
-    ({"all": []}, "non-empty list"), ({"all": "x"}, "non-empty list"), ({"xor": []}, "unknown condition key"),
-    ({"all": [], "any": []}, "exactly one"), ({"not": []}, "non-empty object"),
-    ({"all": [{"q": "grade", "op": "eq", "value": "9"}, {"q": "zzz", "op": "answered"}]}, "unknown question"),
-])
+@pytest.mark.parametrize(
+    "cond,why",
+    [
+        ({}, "non-empty object"),
+        ({"q": "grade", "op": "like", "value": "9"}, "unknown op"),
+        ({"q": "grade", "value": "9"}, "unknown op"),
+        ({"q": "ghost", "op": "eq", "value": "x"}, "unknown question"),
+        ({"q": "grade", "op": "eq", "value": "99"}, "not among the options"),
+        ({"q": "grade", "op": "in", "value": ["9", "99"]}, "not among the options"),
+        ({"q": "grade", "op": "in", "value": "9"}, "non-empty list"),
+        ({"q": "grade", "op": "in", "value": []}, "non-empty list"),
+        ({"q": "grade", "op": "eq"}, "needs a value"),
+        ({"q": "grade", "op": "answered", "value": "9"}, "no value"),
+        ({"q": "grade", "op": "eq", "value": 9}, "non-empty strings"),
+        ({"q": "grade", "op": "eq", "value": ["9"]}, "non-empty strings"),
+        ({"q": "grade", "op": "eq", "value": "9", "extra": 1}, "unknown field"),
+        ({"all": []}, "non-empty list"),
+        ({"all": "x"}, "non-empty list"),
+        ({"xor": []}, "unknown condition key"),
+        ({"all": [], "any": []}, "exactly one"),
+        ({"not": []}, "non-empty object"),
+        ({"all": [{"q": "grade", "op": "eq", "value": "9"}, {"q": "zzz", "op": "answered"}]}, "unknown question"),
+    ],
+)
 def test_bad_conditions_rejected(cond, why):
     for f in ("show_if", "exclude_if"):
         with pytest.raises(Q.TreeError, match=why):
@@ -108,15 +138,15 @@ def test_bad_conditions_rejected(cond, why):
 
 def test_forward_and_self_references_rejected():
     with pytest.raises(Q.TreeError, match="EARLIER"):
-        Q.validate_node(node(order=5, show_if={"q": "grade", "op": "answered"}), nodes())          # grade is order 10
-    with pytest.raises(Q.TreeError, match="unknown question"):      # a node never sees itself, so a self reference is dangling
+        Q.validate_node(node(order=5, show_if={"q": "grade", "op": "answered"}), nodes())  # grade is order 10
+    with pytest.raises(Q.TreeError, match="unknown question"):  # a node never sees itself, so a self reference is dangling
         Q.validate_node(node(key="grade", order=10, type="single_choice", options=Q.YES_NO, show_if={"q": "grade", "op": "answered"}), nodes() + [])
     own = node(key="loopy", order=600, show_if={"q": "loopy", "op": "answered"})
     with pytest.raises(Q.TreeError, match="unknown question"):
         Q.validate_node(own, nodes() + [own])
-    with pytest.raises(Q.TreeError, match="EARLIER"):                                                  # whole-tree check sees the self ref
+    with pytest.raises(Q.TreeError, match="EARLIER"):  # whole-tree check sees the self ref
         Q.validate_tree(nodes() + [own])
-    with pytest.raises(Q.TreeError, match="EARLIER"):                                                  # same order = not earlier
+    with pytest.raises(Q.TreeError, match="EARLIER"):  # same order = not earlier
         Q.validate_node(node(order=10, show_if={"q": "grade", "op": "answered"}), nodes())
 
 
@@ -150,7 +180,7 @@ def test_tree_dangling_forward_and_cycles():
         Q.validate_tree(n)
     a = {"key": "qa", "text": "A", "type": "text", "order": 1, "show_if": {"q": "qb", "op": "answered"}}
     b = {"key": "qb", "text": "B", "type": "text", "order": 2, "show_if": {"q": "qa", "op": "answered"}}
-    with pytest.raises(Q.TreeError, match="EARLIER"):                      # a cycle necessarily contains a forward ref
+    with pytest.raises(Q.TreeError, match="EARLIER"):  # a cycle necessarily contains a forward ref
         Q.validate_tree([a, b])
 
 
@@ -179,9 +209,9 @@ def test_upsert_create_edit_keeps_created_at_and_validates(database):
 def test_edit_that_breaks_a_dependent_question_is_rejected(database):
     base = col().find_one({"key": "exam_prep"})
     clean = {k: v for k, v in base.items() if k not in ("_id", "created_at", "updated_at")}
-    with pytest.raises(Q.TreeError, match="not among the options"):                         # drops the 'yes' option exam_which relies on
+    with pytest.raises(Q.TreeError, match="not among the options"):  # drops the 'yes' option exam_which relies on
         Q.upsert_node(clean | {"options": Q.YES_NO[1:] + [{"value": "maybe", "label": "Maybe"}]})
-    with pytest.raises(Q.TreeError, match="EARLIER"):                                      # moving it after its dependants
+    with pytest.raises(Q.TreeError, match="EARLIER"):  # moving it after its dependants
         Q.upsert_node(clean | {"order": 35})
     assert col().find_one({"key": "exam_prep"})["order"] == 20
 
@@ -194,7 +224,7 @@ def test_delete_blocked_when_referenced_and_allowed_when_not(database):
     assert Q.delete_node("anything_else") is True and Q.delete_node("anything_else") is False
     for k in ("exam_which", "exam_hours", "study_goal"):
         assert Q.delete_node(k)
-    assert Q.delete_node("exam_prep")                                                       # now unreferenced
+    assert Q.delete_node("exam_prep")  # now unreferenced
     Q.validate_tree(Q.list_nodes())
 
 

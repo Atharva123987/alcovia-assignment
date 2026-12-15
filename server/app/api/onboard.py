@@ -18,8 +18,7 @@ def _invalid(request: Request):
 
 
 def _done(request: Request, student: dict):
-    return templates.TemplateResponse(request, "onboard_done.html",
-                                      {"student_name": student["student_name"], "parent_name": student["parent_name"]}, headers=HEADERS)
+    return templates.TemplateResponse(request, "onboard_done.html", {"student_name": student["student_name"], "parent_name": student["parent_name"]}, headers=HEADERS)
 
 
 def _form(request: Request, student: dict, values: dict, errors: dict, status: int = 200):
@@ -46,7 +45,7 @@ async def onboard(request: Request, token: str):
     if res.status == "invalid":
         return _invalid(request)
     if res.status == "used" or res.student.get("form_completed_at"):
-        await run_in_threadpool(F.finish, res)           # repairs a crash between "form saved" and "job queued"
+        await run_in_threadpool(F.finish, res)  # repairs a crash between "form saved" and "job queued"
         return _done(request, res.student)
     return _form(request, res.student, _prefill(res.student), {})
 
@@ -56,15 +55,15 @@ async def submit(request: Request, token: str):
     res = await run_in_threadpool(resolve_link, token)
     if res.status == "invalid":
         return _invalid(request)
-    if res.status == "used" or res.student.get("form_completed_at"):   # double click / refresh / already done: first values stay
+    if res.status == "used" or res.student.get("form_completed_at"):  # double click / refresh / already done: first values stay
         await run_in_threadpool(F.finish, res)
         return _done(request, res.student)
     form = await read_form(request) if len(await request.body()) <= MAX_BODY else {}
     values, errors = F.validate(form)
     if not form:
         errors = {"_": "That submission was empty or too large. Please fill in the form again."}
-    if errors:                                               # nothing is saved and the link stays usable
+    if errors:  # nothing is saved and the link stays usable
         shown = {k: (form.get(k) or "").strip() for k in ("parent_name", "student_name", "student_phone", "preferred_language")}
         return _form(request, res.student, shown, errors, 400)
-    _, stored = await run_in_threadpool(F.submit_form, res, values)   # shows what was actually saved (first submit wins)
+    _, stored = await run_in_threadpool(F.submit_form, res, values)  # shows what was actually saved (first submit wins)
     return _done(request, stored)

@@ -9,8 +9,7 @@ from app.core import security
 from app.main import app
 from app.services.enrollment import enroll_student
 
-GOOD = {"parent_name": "Meera Shah", "parent_phone": "+91 98111-12345", "parent_email": "Meera@Example.com",
-        "student_name": "Riya Shah", "student_phone": "+919822223456"}
+GOOD = {"parent_name": "Meera Shah", "parent_phone": "+91 98111-12345", "parent_email": "Meera@Example.com", "student_name": "Riya Shah", "student_phone": "+919822223456"}
 
 
 @pytest.fixture()
@@ -70,11 +69,11 @@ def test_forged_tampered_and_expired_cookies_are_refused(client, monkeypatch):
         assert client.get("/admin/trials/new").status_code == 303
     client.cookies.clear()
     good = security.issue_session()
-    monkeypatch.setenv("ADMIN_PASSWORD", "changed")                   # cookie is bound to the password
+    monkeypatch.setenv("ADMIN_PASSWORD", "changed")  # cookie is bound to the password
     client.cookies.set("admin_session", good, path="/admin")
     assert client.get("/admin/trials/new").status_code == 303
     monkeypatch.setenv("ADMIN_PASSWORD", "pw")
-    monkeypatch.setattr(security, "SESSION_TTL_SECONDS", -10)         # expired on issue
+    monkeypatch.setattr(security, "SESSION_TTL_SECONDS", -10)  # expired on issue
     expired = security.issue_session()
     client.cookies.set("admin_session", expired, path="/admin")
     assert client.get("/admin/trials/new").status_code == 303
@@ -103,8 +102,7 @@ def test_one_submit_creates_one_student_with_trial_source_and_job(admin):
     assert r.status_code == 200 and "Trial granted" in r.text and "Riya Shah" in r.text and "/admin/trials/new" in r.text
     assert counts() == (1, 1, 1)
     s = db.get_db().students.find_one({})
-    assert (s["source"], s["event_key"], s["parent_phone"], s["parent_email"], s["student_phone"]) == \
-        ("trial", f"trial:{token}", "+919811112345", "meera@example.com", "+919822223456")
+    assert (s["source"], s["event_key"], s["parent_phone"], s["parent_email"], s["student_phone"]) == ("trial", f"trial:{token}", "+919811112345", "meera@example.com", "+919822223456")
     assert str(s["_id"]) in r.text
     assert db.get_db().jobs.find_one({"type": "send_onboarding_link"})["status"] == "pending"
 
@@ -127,7 +125,8 @@ def test_resubmit_with_edited_values_and_same_token_still_one_student_unchanged(
 
 
 def test_different_tokens_create_separate_students(admin):
-    submit(admin, get_token(admin)); submit(admin, get_token(admin))
+    submit(admin, get_token(admin))
+    submit(admin, get_token(admin))
     assert counts() == (2, 2, 2)
 
 
@@ -142,23 +141,26 @@ def test_parent_phone_only_or_email_only_is_fine(admin):
     assert counts()[0] == 2
 
 
-@pytest.mark.parametrize("over,field,msg", [
-    ({"parent_phone": "12345"}, "parent_phone", "Phone looks invalid"),
-    ({"parent_phone": "call me"}, "parent_phone", "Phone looks invalid"),
-    ({"parent_email": "not-an-email"}, "parent_email", "Email looks invalid"),
-    ({"student_phone": "123"}, "student_phone", "Phone looks invalid"),
-    ({"parent_name": " "}, "parent_name", "Parent name is required"),
-    ({"student_name": ""}, "student_name", "Student name is required"),
-    ({"parent_phone": "", "parent_email": ""}, "parent_phone", "at least one"),
-])
+@pytest.mark.parametrize(
+    "over,field,msg",
+    [
+        ({"parent_phone": "12345"}, "parent_phone", "Phone looks invalid"),
+        ({"parent_phone": "call me"}, "parent_phone", "Phone looks invalid"),
+        ({"parent_email": "not-an-email"}, "parent_email", "Email looks invalid"),
+        ({"student_phone": "123"}, "student_phone", "Phone looks invalid"),
+        ({"parent_name": " "}, "parent_name", "Parent name is required"),
+        ({"student_name": ""}, "student_name", "Student name is required"),
+        ({"parent_phone": "", "parent_email": ""}, "parent_phone", "at least one"),
+    ],
+)
 def test_invalid_input_shows_inline_error_keeps_values_and_creates_nothing(admin, over, field, msg):
     token = get_token(admin)
     r = submit(admin, token, **over)
     assert r.status_code == 400 and msg in r.text
-    for k, v in {**GOOD, **over}.items():
+    for _k, v in {**GOOD, **over}.items():
         if v.strip():
-            assert f'value="{v.strip()}"' in r.text                 # entered values are kept
-    assert f'name="token" value="{token}"' in r.text                # same attempt token is kept
+            assert f'value="{v.strip()}"' in r.text  # entered values are kept
+    assert f'name="token" value="{token}"' in r.text  # same attempt token is kept
     assert counts() == (0, 0, 0)
 
 
@@ -183,8 +185,7 @@ def test_user_input_is_html_escaped(admin):
 
 def test_trial_and_paid_students_have_identical_downstream_rows_apart_from_source(admin):
     submit(admin, get_token(admin), parent_phone="+919811112345", parent_email="meera@example.com", student_phone="+919822223456")
-    enroll_student("razorpay", "pay_1", {"name": "Meera Shah", "phone": "+919811112345", "email": "meera@example.com"},
-                   {"name": "Riya Shah", "phone": "+919822223456"})
+    enroll_student("razorpay", "pay_1", {"name": "Meera Shah", "phone": "+919811112345", "email": "meera@example.com"}, {"name": "Riya Shah", "phone": "+919822223456"})
     d = db.get_db()
     t, p = d.students.find_one({"source": "trial"}), d.students.find_one({"source": "razorpay"})
     skip = {"_id", "event_key", "source", "cro_id", "created_at"}
@@ -196,4 +197,4 @@ def test_trial_and_paid_students_have_identical_downstream_rows_apart_from_sourc
 
 def test_existing_header_api_still_works_and_cookie_does_not_unlock_it(admin):
     assert admin.get("/admin/clock", headers={"X-Admin-Password": "pw"}).status_code == 200
-    assert admin.get("/admin/clock").status_code == 401          # cookie alone doesn't authorise the JSON API
+    assert admin.get("/admin/clock").status_code == 401  # cookie alone doesn't authorise the JSON API

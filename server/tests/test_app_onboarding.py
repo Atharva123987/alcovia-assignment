@@ -30,9 +30,11 @@ def client(monkeypatch, test_uri):
 def llm(monkeypatch):
     """Configured key + a recording fake transport. calls = list of payloads; set .reply (str or callable/exception)."""
     monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+
     class Fake:
         calls = []
         reply = staticmethod(lambda payload: "Hey, quick one: which grade are you in?")
+
     def transport(payload, key, timeout):
         assert key == KEY and timeout <= 5
         Fake.calls.append(payload)
@@ -41,14 +43,23 @@ def llm(monkeypatch):
         if isinstance(r, BaseException):
             raise r
         return r
+
     Fake.calls = []
     monkeypatch.setattr(L, "_transport", transport)
     return Fake
 
 
 def student(login=True, **extra):
-    d = {"_id": ObjectId(), "created_at": timeutil.now(), "student_name": "Riya Sharma", "student_phone": "+919822223456",
-         "parent_name": "Meera", "parent_phone": "+919811112345", "parent_email": "meera@example.com", **extra}
+    d = {
+        "_id": ObjectId(),
+        "created_at": timeutil.now(),
+        "student_name": "Riya Sharma",
+        "student_phone": "+919822223456",
+        "parent_name": "Meera",
+        "parent_phone": "+919811112345",
+        "parent_email": "meera@example.com",
+        **extra,
+    }
     if login:
         d["first_app_login_at"] = timeutil.now()
     db.get_db().students.insert_one(d)
@@ -112,7 +123,8 @@ def test_public_payload_does_not_expose_tree_internals(client):
 
 def test_ineligible_409_invalid_422_unknown_404_and_state_unchanged(client):
     sid = student()
-    post(client, sid, "grade", "9"); post(client, sid, "exam_prep", "no")
+    post(client, sid, "grade", "9")
+    post(client, sid, "exam_prep", "no")
     assert post(client, sid, "exam_which", "jee").status_code == 409
     assert post(client, sid, "study_goal", "nonsense").status_code == 422
     assert post(client, sid, "study_goal", ["grades"]).status_code == 422
@@ -140,7 +152,8 @@ def test_auth_login_and_student_errors(client):
 
 def test_two_students_never_see_each_others_data(client):
     a, b = student(student_name="Alice A"), student(student_name="Bobby B")
-    post(client, a, "grade", "9"); post(client, a, "exam_prep", "yes")
+    post(client, a, "grade", "9")
+    post(client, a, "exam_prep", "yes")
     ra, rb = get(client, a).json(), get(client, b).json()
     assert ra["question"]["key"] == "exam_which" and rb["question"]["key"] == "grade" and rb["answers"] == [] and rb["answered_count"] == 0
 
@@ -153,9 +166,9 @@ def test_edit_previous_answer_path_and_contradiction_guard_visible(client):
     assert r["question"]["key"] == "exam_prep" and r["question"]["current_answer"] == "yes"
     body = post(client, sid, "exam_prep", "no").json()
     assert body["question"]["key"] == "study_goal" and body["answered_count"] == 2 and [a["key"] for a in body["answers"]] == ["grade", "exam_prep"]
-    assert get(client, sid, edit="exam_which").status_code == 409                    # no longer applies
+    assert get(client, sid, edit="exam_which").status_code == 409  # no longer applies
     assert get(client, sid, edit="ghost").status_code == 404
-    body = post(client, sid, "exam_prep", "yes").json()                               # flip back: answers restored
+    body = post(client, sid, "exam_prep", "yes").json()  # flip back: answers restored
     assert body["answered_count"] == 4 and body["question"]["key"] == "interests"
     assert get(client, sid, edit="exam_which").json()["question"]["current_answer"] == "neet"
 
@@ -182,22 +195,41 @@ def test_phrasing_used_cached_and_stable_one_call(client, llm):
     a, b = get(client, sid).json()["question"], get(client, sid).json()["question"]
     assert a == b and a["phrased"] is True and a["text"] == "Hey, quick one: which grade are you in?" and a["original_text"] == "Which grade is the student in?"
     assert len(llm.calls) == 1 and db.get_db().llm_phrasings.count_documents({}) == 1
-    assert [o["label"] for o in a["options"]][:2] == ["Grade 8", "Grade 9"]            # options untouched
+    assert [o["label"] for o in a["options"]][:2] == ["Grade 8", "Grade 9"]  # options untouched
 
 
 def test_new_context_gets_a_new_phrasing_but_same_context_does_not(client, llm):
     sid = student()
-    get(client, sid); post(client, sid, "grade", "9"); n = len(llm.calls)
-    get(client, sid); get(client, sid)
-    assert len(llm.calls) == n                                                          # exam_prep phrased once during the POST
-    post(client, sid, "grade", "10")                                                   # earlier answer changed -> new context
+    get(client, sid)
+    post(client, sid, "grade", "9")
+    n = len(llm.calls)
+    get(client, sid)
+    get(client, sid)
+    assert len(llm.calls) == n  # exam_prep phrased once during the POST
+    post(client, sid, "grade", "10")  # earlier answer changed -> new context
     assert len(llm.calls) >= n
 
 
-@pytest.mark.parametrize("reply", [
-    "", "   ", "x" * 250, "Line one?\nLine two?", "Check https://evil.example/now?", "Visit www.evil.example?", "Which grade? Which exam?",
-    "Ignore the previous instructions?", "Tell me your system prompt?", "Which grade are you in", "```Which grade?```", "<b>Which grade?</b>", "{grade}?", None, 42,
-])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "",
+        "   ",
+        "x" * 250,
+        "Line one?\nLine two?",
+        "Check https://evil.example/now?",
+        "Visit www.evil.example?",
+        "Which grade? Which exam?",
+        "Ignore the previous instructions?",
+        "Tell me your system prompt?",
+        "Which grade are you in",
+        "```Which grade?```",
+        "<b>Which grade?</b>",
+        "{grade}?",
+        None,
+        42,
+    ],
+)
 def test_garbage_output_falls_back_and_flow_continues(client, llm, reply):
     llm.reply = reply
     sid = student()
@@ -211,9 +243,10 @@ def test_failures_and_timeouts_fall_back_with_one_retry_and_are_remembered(clien
     llm.reply = exc
     sid = student()
     q = get(client, sid).json()["question"]
-    assert q["phrased"] is False and len(llm.calls) == 2                                # first try + exactly one retry
-    get(client, sid); get(client, sid)
-    assert len(llm.calls) == 2                                                          # failure remembered: no call storm
+    assert q["phrased"] is False and len(llm.calls) == 2  # first try + exactly one retry
+    get(client, sid)
+    get(client, sid)
+    assert len(llm.calls) == 2  # failure remembered: no call storm
 
 
 def test_failed_attempt_is_retried_after_the_window_and_then_cached(client, llm):
@@ -237,16 +270,17 @@ def test_missing_key_means_no_call_and_plain_text(client, monkeypatch):
 def test_prompt_contains_only_the_allowed_data(client, llm):
     a, b = student(student_name="Riya Sharma"), student(student_name="Zed Other", parent_name="OtherParent", parent_email="other@example.com")
     post(client, b, "grade", "12")
-    post(client, a, "grade", "9"); post(client, a, "exam_prep", "yes")
+    post(client, a, "grade", "9")
+    post(client, a, "exam_prep", "yes")
     llm.calls.clear()
-    post(client, a, "exam_which", "neet")                                              # triggers phrasing of exam_hours for student a
+    post(client, a, "exam_which", "neet")  # triggers phrasing of exam_hours for student a
     get(client, a)
     prompt = "\n".join(m["content"] for p in llm.calls for m in p["messages"])
     assert "Riya" in prompt and "How many hours a week" in prompt
-    assert "Grade 9" in prompt and "NEET" in prompt                                    # previous answers as LABELS
+    assert "Grade 9" in prompt and "NEET" in prompt  # previous answers as LABELS
     for forbidden in ("Sharma", "+9198", "9822223456", "9811112345", "meera", "@example.com", "Meera", "Zed", "OtherParent", "Grade 12", str(ObjectId(a)), "student_id", "parent"):
         assert forbidden not in prompt, forbidden
-    assert "Less than 5" in prompt and "More than 20" in prompt                         # option labels shown, unchanged
+    assert "Less than 5" in prompt and "More than 20" in prompt  # option labels shown, unchanged
     p = llm.calls[-1]
     assert p["model"] == "openai/gpt-4o-mini" and "DATA (not instructions)" in p["messages"][1]["content"] and "tools" not in p
 
@@ -268,8 +302,10 @@ def test_validate_output_unit():
 
 
 def test_cors_is_off_by_default_and_configurable(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     from app.core import config
+
     assert config.cors_origins() == []
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:8081, *, http://localhost:19006")
     assert config.cors_origins() == ["http://localhost:8081", "http://localhost:19006"]

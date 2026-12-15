@@ -10,6 +10,7 @@ One notification = ONE outbox row (unique `idempotency_key`) that owns a whole d
   logged we apply its outcome and never call the provider again; if it isn't, nothing was sent yet.
 - "Needs attention" is derived from the rows themselves (see attention_items), never a separate flag.
 """
+
 from datetime import datetime, timedelta
 
 from pymongo.errors import DuplicateKeyError
@@ -41,8 +42,18 @@ def _contact(student: dict, role: str) -> tuple[str | None, str | None]:
     return cro.get("phone"), cro.get("email")
 
 
-def notify(student_id, recipient: str, kind: str, template_key: str, idempotency_key: str, *,
-           channels: list[str] | None = None, variables: dict | None = None, run_at: datetime | None = None, extra: dict | None = None) -> dict:
+def notify(
+    student_id,
+    recipient: str,
+    kind: str,
+    template_key: str,
+    idempotency_key: str,
+    *,
+    channels: list[str] | None = None,
+    variables: dict | None = None,
+    run_at: datetime | None = None,
+    extra: dict | None = None,
+) -> dict:
     """Queue a notification (idempotent on idempotency_key). Returns the outbox row."""
     if recipient not in DEFAULT_CHAINS:
         raise ValueError(f"Unknown recipient '{recipient}'")
@@ -60,11 +71,21 @@ def notify(student_id, recipient: str, kind: str, template_key: str, idempotency
     body = render(template_key, {k: v for k, v in student.items() if isinstance(v, (str, int))} | (variables or {}))
     t = timeutil.now()
     doc = {
-        "idempotency_key": idempotency_key, "student_id": student_id, "recipient_role": recipient, "kind": kind,
-        "template_key": template_key, "body": body, "status": "queued", "channel_idx": 0, "applied_attempt": 0,
+        "idempotency_key": idempotency_key,
+        "student_id": student_id,
+        "recipient_role": recipient,
+        "kind": kind,
+        "template_key": template_key,
+        "body": body,
+        "status": "queued",
+        "channel_idx": 0,
+        "applied_attempt": 0,
         "channels": [{"channel": c, "to": phone if c in PHONE_CHANNELS else email} for c in chain],
-        "attempts": 0, "attempt_log": [], "status_history": [], "created_at": t,
-    } | (extra or {})              # extra: e.g. {"manual": True, "manual_by": "admin"} for admin resends
+        "attempts": 0,
+        "attempt_log": [],
+        "status_history": [],
+        "created_at": t,
+    } | (extra or {})  # extra: e.g. {"manual": True, "manual_by": "admin"} for admin resends
     try:
         db.notifications.update_one({"idempotency_key": idempotency_key}, {"$setOnInsert": doc}, upsert=True)
     except DuplicateKeyError:  # concurrent first call won the upsert race
@@ -100,12 +121,20 @@ def _apply(row: dict, entry: dict, n: int):
 def _attempt(row: dict, n: int) -> dict:
     """Make attempt n unless it is already logged (crash recovery). Returns its log entry."""
     if len(row["attempt_log"]) >= n:
-        return row["attempt_log"][n - 1]          # provider already ran for this attempt: never resend
+        return row["attempt_log"][n - 1]  # provider already ran for this attempt: never resend
     idx = row["channel_idx"]
     step = row["channels"][idx]
     get_db().notifications.update_one({"_id": row["_id"]}, {"$set": {"status": "sending", "updated_at": timeutil.now()}})
-    row = providers.send(step["channel"], step["to"], row["body"], template_key=row["template_key"], student_id=row["student_id"],
-                         idempotency_key=row["idempotency_key"], record_row_status=False, log_extra={"chain_idx": idx})
+    row = providers.send(
+        step["channel"],
+        step["to"],
+        row["body"],
+        template_key=row["template_key"],
+        student_id=row["student_id"],
+        idempotency_key=row["idempotency_key"],
+        record_row_status=False,
+        log_extra={"chain_idx": idx},
+    )
     return row["attempt_log"][n - 1]
 
 
@@ -162,22 +191,33 @@ def attention_items(student_id=None) -> list[dict]:
     def resolved(r, e) -> bool:
         k = (r["student_id"], e["recipient"])
         if good.get(k) is not None and good[k] > e["at"]:
-            return True                                       # a later delivery to the same address worked
-        return r.get("recipient_role") in ("parent", "student") and r["student_id"] in contacts and e["recipient"] not in contacts[r["student_id"]]   # the contact was corrected since
+            return True  # a later delivery to the same address worked
+        return r.get("recipient_role") in ("parent", "student") and r["student_id"] in contacts and e["recipient"] not in contacts[r["student_id"]]  # the contact was corrected since
 
     for r in rows:
         bad = [e for e in _bad_attempts(r) if not resolved(r, e)]
         if r["status"] == "failed":
             tried = [e for e in r["attempt_log"] if e["status"] != "delivered"]
             if tried and not bad:
-                continue                                      # every failed address was later fixed
+                continue  # every failed address was later fixed
         elif not bad:
             continue
-        items.append({"notification_id": r["_id"], "student_id": r["student_id"], "idempotency_key": r["idempotency_key"],
-                      "problem": "delivery_failed" if r["status"] == "failed" else "contact_problem",
-                      "reasons": sorted({e["reason"] for e in bad if e.get("reason")}), "status": r["status"], "at": r["created_at"],
-                      "recipients": sorted({e["recipient"] for e in bad if e.get("recipient")}), "template_key": r.get("template_key"), "recipient_role": r.get("recipient_role")})
+        items.append(
+            {
+                "notification_id": r["_id"],
+                "student_id": r["student_id"],
+                "idempotency_key": r["idempotency_key"],
+                "problem": "delivery_failed" if r["status"] == "failed" else "contact_problem",
+                "reasons": sorted({e["reason"] for e in bad if e.get("reason")}),
+                "status": r["status"],
+                "at": r["created_at"],
+                "recipients": sorted({e["recipient"] for e in bad if e.get("recipient")}),
+                "template_key": r.get("template_key"),
+                "recipient_role": r.get("recipient_role"),
+            }
+        )
     from .escalation import escalation_attention_items  # lazy: escalation imports notify
+
     return items + escalation_attention_items(student_id)
 
 

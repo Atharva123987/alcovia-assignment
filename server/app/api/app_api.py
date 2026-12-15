@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/app", dependencies=[Depends(require_app_secret)]
 
 class AppCall(BaseModel):
     student_id: str
-    device: str | None = Field(default=None, max_length=200)   # optional device info, stored as given
+    device: str | None = Field(default=None, max_length=200)  # optional device info, stored as given
 
     @field_validator("student_id")
     @classmethod
@@ -26,7 +26,7 @@ async def _call(fn, body: AppCall):
     try:
         return await run_in_threadpool(fn, ObjectId(body.student_id), body.device)
     except LookupError:
-        raise HTTPException(status_code=404, detail="Unknown student")
+        raise HTTPException(status_code=404, detail="Unknown student") from None
 
 
 @router.post("/first-login")
@@ -41,7 +41,7 @@ async def installed(body: AppCall):
 
 class StudyLog(BaseModel):
     student_id: str
-    note: str | None = Field(default=None, max_length=500)      # a date is NOT accepted: the server decides the IST day
+    note: str | None = Field(default=None, max_length=500)  # a date is NOT accepted: the server decides the IST day
 
     model_config = {"extra": "forbid"}
 
@@ -59,6 +59,6 @@ async def study_log(body: StudyLog):
     try:
         return await run_in_threadpool(engagement.record_study_log, ObjectId(body.student_id), body.note)
     except LookupError:
-        raise HTTPException(status_code=404, detail="Unknown student")
+        raise HTTPException(status_code=404, detail="Unknown student") from None
     except engagement.NotLoggedIn as e:
-        raise HTTPException(status_code=403, detail=str(e))
+        raise HTTPException(status_code=403, detail=str(e)) from None
