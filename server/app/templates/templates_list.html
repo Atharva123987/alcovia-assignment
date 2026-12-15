@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Message templates{% endblock %}
+{% block body %}
+<h2>Message templates</h2>
+<p><small>Edits change the NEXT message of that kind. Messages already sent keep the text they were sent with.</small></p>
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">
+<tr><th>Template</th><th>Text</th><th>Last edited (IST)</th></tr>
+{% for r in rows %}
+<tr><td><a href="/admin/templates/{{ r.key }}"><code>{{ r.key }}</code></a>{% if r.is_default %}<br><small>default</small>{% else %}<br><small><strong>edited</strong></small>{% endif %}</td>
+<td>{{ r.body }}</td><td>{{ r.updated_at|ist or '-' }}</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

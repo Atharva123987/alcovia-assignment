@@ -63,3 +63,15 @@ def handle_payment_webhook(raw: bytes, signature: str | None) -> tuple[int, dict
         log.warning("payment webhook %s rejected: %s", payment_id, e)
         return 400, {"error": str(e)}
     return 200, {"status": "ok", "student_id": str(result.student["_id"]), "duplicate": not result.created}
+
+
+def simulate_payment(payment_id: str | None = None, *, parent_name="Demo Parent", parent_phone="+919811112345", parent_email="demo.parent@example.com",
+                     student_name="Demo Student", student_phone="") -> dict:
+    """Admin/demo helper: build a correctly signed payment.captured payload and run it through the SAME handler the webhook uses.
+    Reuse payment_id to demonstrate an idempotent replay."""
+    import uuid
+    raw = build_payload(payment_id or f"pay_{uuid.uuid4().hex[:14]}", parent_name=parent_name, parent_phone=parent_phone,
+                        parent_email=parent_email, student_name=student_name, student_phone=student_phone)
+    signature = sign(raw)
+    status, result = handle_payment_webhook(raw, signature)
+    return {"webhook_status": status, "result": result, "signature": signature, "payload": raw.decode()}

@@ -2,6 +2,7 @@
 later). Defaults live here and are seeded once; rendering falls back to them if the DB row is missing."""
 import re
 
+from ..core import timeutil
 from ..db import get_db
 
 DEFAULT_TEMPLATES = {
@@ -34,3 +35,89 @@ def render(template_key: str, variables: dict) -> str:
     if text is None:
         raise UnknownTemplate(f"Unknown template '{template_key}'")
     return re.sub(r"{{\s*(\w+)\s*}}", lambda m: str(variables.get(m.group(1), "")), text)
+
+
+# ---- editing (task 28) -------------------------------------------------------------------------------------------
+# SINGLE source of truth for which {{placeholders}} each template may use. render() hands every template the student's
+# own string fields plus the callers' variables; these sets are what the callers really supply (see onboarding_link,
+# app_link, reminders, escalation; the nudge keys are for task 29). Every default must validate (a test enforces it).
+COMMON = ("parent_name", "parent_phone", "parent_email", "student_name", "student_phone")
+EXTRA = {
+    "link": ("link", "ttl_hours"),
+    "link_reminder_parent": ("n", "max", "link"), "link_reminder_cro": ("n", "max"), "link_escalation_cro": ("max", "stuck_for"),
+    "apk_parent": ("apk_url",), "apk_student": ("apk_url",),
+    "install_reminder_parent": ("n", "max", "apk_url"), "install_reminder_student": ("n", "max", "apk_url"), "install_reminder_cro": ("n", "max"),
+    "install_escalation_cro": ("max", "stuck_for"),
+    "nudge_student": ("missed_days",), "nudge_parent": ("missed_days",), "nudge_cro": ("missed_days",),
+}
+SAMPLE = {"parent_name": "Meera Sharma", "parent_phone": "+919811112345", "parent_email": "meera@example.com", "student_name": "Riya", "student_phone": "+919822223456",
+          "link": "https://app.example/onboard/SAMPLE-TOKEN", "ttl_hours": 72, "apk_url": "https://alcovia.example/app.apk", "n": 2, "max": 6,
+          "stuck_for": "1d 4h", "missed_days": 2}
+MAX_BODY = 1000
+PLACEHOLDER = re.compile(r"{{\s*(\w+)\s*}}")
+
+
+class TemplateError(ValueError):
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+def allowed_placeholders(key: str) -> list[str]:
+    return list(COMMON) + list(EXTRA.get(key, ()))
+
+
+def validate_body(key: str, body) -> list[str]:
+    """Problems with a proposed body (empty list = fine)."""
+    if not isinstance(body, str) or not body.strip():
+        return ["The message cannot be empty"]
+    problems = []
+    if len(body) > MAX_BODY:
+        problems.append(f"The message is {len(body)} characters; the limit is {MAX_BODY}")
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", body):
+        problems.append("The message contains control characters")
+    allowed = set(allowed_placeholders(key))
+    unknown = sorted({m for m in PLACEHOLDER.findall(body) if m not in allowed})
+    if unknown:
+        problems.append("Unknown placeholder(s): " + ", ".join("{{" + u + "}}" for u in unknown) + ". Allowed: " + ", ".join("{{" + a + "}}" for a in sorted(allowed)))
+    if "{{" in PLACEHOLDER.sub("", body) or "}}" in PLACEHOLDER.sub("", body):
+        problems.append("Unbalanced or malformed braces: every {{ must close with }} around one placeholder name")
+    return problems
+
+
+def preview(body: str) -> str:
+    """Render a proposed body with sample data (never touches the DB)."""
+    return PLACEHOLDER.sub(lambda m: str(SAMPLE.get(m.group(1), "")), body)
+
+
+def get_template(key: str) -> dict | None:
+    if key not in DEFAULT_TEMPLATES:
+        return None
+    row = get_db().templates.find_one({"key": key}) or {}
+    body = row.get("body", DEFAULT_TEMPLATES[key])
+    return {"key": key, "body": body, "default": DEFAULT_TEMPLATES[key], "is_default": body == DEFAULT_TEMPLATES[key],
+            "updated_at": row.get("updated_at"), "allowed": allowed_placeholders(key)}
+
+
+def list_templates() -> list[dict]:
+    rows = {r["key"]: r for r in get_db().templates.find({"key": {"$in": list(DEFAULT_TEMPLATES)}})}
+    return [{"key": k, "body": rows.get(k, {}).get("body", d), "is_default": rows.get(k, {}).get("body", d) == d, "updated_at": rows.get(k, {}).get("updated_at")}
+            for k, d in DEFAULT_TEMPLATES.items()]
+
+
+def save_template(key: str, body: str) -> dict:
+    """Validate then store (updated_at set). Affects the NEXT message only: sent rows hold their own rendered body."""
+    if key not in DEFAULT_TEMPLATES:
+        raise UnknownTemplate(f"Unknown template '{key}'")
+    problems = validate_body(key, body)
+    if problems:
+        raise TemplateError(problems)
+    get_db().templates.update_one({"key": key}, {"$set": {"body": body, "updated_at": timeutil.now()}}, upsert=True)
+    return get_template(key)
+
+
+def reset_template(key: str) -> dict:
+    if key not in DEFAULT_TEMPLATES:
+        raise UnknownTemplate(f"Unknown template '{key}'")
+    get_db().templates.update_one({"key": key}, {"$set": {"body": DEFAULT_TEMPLATES[key], "updated_at": timeutil.now()}}, upsert=True)
+    return get_template(key)
