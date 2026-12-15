@@ -1,5 +1,5 @@
 import type { Progress, Question } from "../src/api/client";
-import { initialDraft, lastAnswerKey, progressLabel, submittable, toggle } from "../src/viewModel";
+import { initialDraft, lastAnswerKey, progressLabel, questionNumber, submittable, toggle } from "../src/viewModel";
 
 const q = (type: Question["type"], extra: Partial<Question> = {}): Question => ({
   key: "k", type, text: "t", original_text: "t", phrased: false, current_answer: null,
@@ -37,4 +37,11 @@ test("progress label and last answer key", () => {
   expect(progressLabel({ ...p, done: true })).toBe("All done: 2 answered");
   expect(lastAnswerKey(p)).toBe("exam_prep");
   expect(lastAnswerKey({ ...p, answers: [] })).toBeNull();
+});
+
+test("questionNumber keeps the position of a re-opened answered question", () => {
+  const mk = (key: string | null, keys: string[]) =>
+    ({ question: key ? { key } : null, answers: keys.map((k) => ({ key: k })) }) as never;
+  expect(questionNumber(mk("c", ["a", "b"]))).toBe(3);
+  expect(questionNumber(mk("a", ["a", "b"]))).toBe(1);
 });
