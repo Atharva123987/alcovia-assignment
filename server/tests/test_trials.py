@@ -60,7 +60,7 @@ def test_login_sets_secure_cookie_without_the_password_and_works(client):
     r = client.post("/admin/login", content="password=pw", headers={"content-type": "application/x-www-form-urlencoded"})
     cookie = r.headers["set-cookie"]
     assert "HttpOnly" in cookie and "samesite=strict" in cookie.lower() and "Path=/admin" in cookie
-    assert "pw" not in cookie.split(";")[0].split("=", 1)[1] and r.headers["location"] == "/admin/trials/new"
+    assert "pw" not in cookie.split(";")[0].split("=", 1)[1] and r.headers["location"] == "/admin"
     assert client.get("/admin/trials/new").status_code == 200
 
 

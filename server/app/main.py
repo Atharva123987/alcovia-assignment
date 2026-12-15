@@ -55,6 +55,7 @@ app.include_router(settings.router)
 app.include_router(app_api.router)
 app.include_router(app_onboarding.router)
 app.include_router(pipeline.router)
+app.include_router(pipeline.page_router)
 app.include_router(admin_questions.router)
 app.include_router(admin_questions.api)
 
