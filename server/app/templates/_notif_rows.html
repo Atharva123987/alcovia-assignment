@@ -1,0 +1,16 @@
+{# one notification row + its expandable attempt log + body; used by the student page and the outbox #}
+{% macro badge(status) -%}
+<span style="padding:1px 6px;border-radius:8px;{{ 'background:#fde0e0;color:#b00020' if status in ('failed','bounced') else ('background:#e0f5e4;color:#1a6b2c' if status == 'delivered' else 'background:#fff3cd;color:#7a5b00') }}">{{ status or '-' }}</span>
+{%- endmacro %}
+{% macro body(n) -%}
+{% set b = n.body or '' %}
+<details><summary>{{ b[:90] }}{% if b|length > 90 %}...{% endif %}</summary><pre style="white-space:pre-wrap;margin:.3rem 0">{{ b }}</pre></details>
+{%- endmacro %}
+{% macro attempts(n) -%}
+<details><summary>{{ n.attempts }} attempt{{ '' if n.attempts == 1 else 's' }}</summary>
+<table border="1" cellpadding="3" cellspacing="0" style="border-collapse:collapse;font-size:12px">
+<tr><th>#</th><th>Channel</th><th>To</th><th>Result</th><th>Reason</th><th>Kind</th><th>Time</th></tr>
+{% for a in n.attempt_log %}<tr><td>{{ a.attempt }}</td><td>{{ a.channel }}</td><td>{{ a.recipient or '-' }}</td><td>{{ badge(a.status) }}</td><td>{{ a.reason or '-' }}</td><td>{{ a.kind or '-' }}</td><td>{{ a.at_ist or '-' }}</td></tr>
+{% else %}<tr><td colspan="7">no attempts yet</td></tr>{% endfor %}
+</table></details>
+{%- endmacro %}
