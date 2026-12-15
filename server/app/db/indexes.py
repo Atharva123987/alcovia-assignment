@@ -4,7 +4,7 @@ from pymongo.database import Database
 
 COLLECTIONS = [
     "students", "cros", "trigger_events", "onboarding_links", "jobs", "notifications",
-    "settings", "templates", "question_nodes", "answers", "llm_phrasings", "app_events", "engagement_events",
+    "settings", "templates", "question_nodes", "answers", "llm_phrasings", "app_events", "engagement_events", "admin_actions",
 ]
 
 # (collection, keys, options). Unique indexes double as the idempotency backstop for later tasks.
@@ -32,6 +32,9 @@ INDEXES = [
     ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)],
      {"unique": True, "partialFilterExpression": {"type": {"$in": ["first_login", "installed"]}}}),
     ("engagement_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
+    ("admin_actions", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
+    # one admin action per rendered resend button (double-click / double-submit protection)
+    ("admin_actions", [("click_token", ASCENDING)], {"unique": True, "partialFilterExpression": {"click_token": {"$type": "string"}}}),
 ]
 
 

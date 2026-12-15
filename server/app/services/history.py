@@ -76,12 +76,14 @@ def student_history(student_id: ObjectId, order: str = "asc") -> dict | None:
     facts = {f: _iso(s.get(f)) for f in ("link_sent_at", "form_completed_at", "app_link_sent_at", "first_app_login_at", "onboarding_completed_at")}
     summary = {"student_id": str(student_id), "student_name": s.get("student_name"), "student_phone": s.get("student_phone"), "parent_name": s.get("parent_name"),
                "parent_phone": s.get("parent_phone"), "parent_email": s.get("parent_email"), "source": s.get("source"), "cro_code": s.get("cro_id"), "cro_name": cro.get("name"),
-               "paused": info.paused, "stage": info.stage, "stage_since": info.since.isoformat(), "stage_since_ist": ist(info.since),
+               "paused": info.paused, "paused_at_ist": ist(s.get("paused_at")), "stage": info.stage, "stage_since": info.since.isoformat(), "stage_since_ist": ist(info.since),
                "stuck_for_seconds": int(info.stuck_for(now)), "inconsistent": info.inconsistent, "attention": att,
                "form_reminders": f"{s.get('form_reminders_sent') or 0}/{cfg['max_reminders']}", "install_reminders": f"{s.get('install_reminders_sent') or 0}/{cfg['max_reminders']}",
                "escalations": {k: {"at": _iso(v.get("at")), "at_ist": ist(v.get("at")), "reminders_sent": v.get("reminders_sent")} for k, v in (s.get("escalations") or {}).items()},
                "facts": facts, "facts_ist": {k: ist(s.get(k)) for k in facts}, "created_at_ist": ist(s.get("created_at"))}
-    return {"student": summary, "notifications": [notification_view(r) for r in rows], "upcoming": [_job_view(j) for j in jobs], "order": "desc" if order == "desc" else "asc", "now": now.isoformat()}
+    from .admin_actions import list_actions, resend_plan
+    summary["resend"] = resend_plan(s)
+    return {"student": summary, "actions": list_actions(student_id), "notifications": [notification_view(r) for r in rows], "upcoming": [_job_view(j) for j in jobs], "order": "desc" if order == "desc" else "asc", "now": now.isoformat()}
 
 
 def parse_outbox_params(raw: dict) -> dict:

@@ -42,7 +42,7 @@ def _contact(student: dict, role: str) -> tuple[str | None, str | None]:
 
 
 def notify(student_id, recipient: str, kind: str, template_key: str, idempotency_key: str, *,
-           channels: list[str] | None = None, variables: dict | None = None, run_at: datetime | None = None) -> dict:
+           channels: list[str] | None = None, variables: dict | None = None, run_at: datetime | None = None, extra: dict | None = None) -> dict:
     """Queue a notification (idempotent on idempotency_key). Returns the outbox row."""
     if recipient not in DEFAULT_CHAINS:
         raise ValueError(f"Unknown recipient '{recipient}'")
@@ -64,7 +64,7 @@ def notify(student_id, recipient: str, kind: str, template_key: str, idempotency
         "template_key": template_key, "body": body, "status": "queued", "channel_idx": 0, "applied_attempt": 0,
         "channels": [{"channel": c, "to": phone if c in PHONE_CHANNELS else email} for c in chain],
         "attempts": 0, "attempt_log": [], "status_history": [], "created_at": t,
-    }
+    } | (extra or {})              # extra: e.g. {"manual": True, "manual_by": "admin"} for admin resends
     try:
         db.notifications.update_one({"idempotency_key": idempotency_key}, {"$setOnInsert": doc}, upsert=True)
     except DuplicateKeyError:  # concurrent first call won the upsert race

@@ -15,6 +15,15 @@ api = APIRouter(prefix="/admin/api", dependencies=[Depends(require_admin)])
 templates.env.filters["ist"] = history.ist
 
 
+FLASH = {"paused": "Paused: reminders and nudges will not send until you resume",
+         "resumed": "Resumed: the next reminder is scheduled (see Upcoming jobs)",
+         "resent": "Resent: {n} message(s) queued",
+         "nochange": "Nothing changed (already in that state)",
+         "nothing": "Nothing to resend for this stage",
+         "already": "Already resent: that click was handled once. Reload the page to resend again",
+         "error": "Could not do that: the student has no contact to send to, or the form was invalid"}
+
+
 def _oid(v: str):
     return ObjectId(v) if isinstance(v, str) and len(v) == 24 and ObjectId.is_valid(v) else None
 
@@ -29,7 +38,15 @@ async def student_page(request: Request, student_id: str):
     data = await run_in_threadpool(history.student_history, sid, request.query_params.get("order", "asc")) if sid else None
     if data is None:
         return _not_found(request)
-    return templates.TemplateResponse(request, "student_detail.html", {"d": data, "s": data["student"], "base": f"/admin/students/{student_id}"})
+    from ..services.admin_actions import new_click_token
+    flash = request.query_params.get("flash")
+    try:
+        n = max(min(int(request.query_params.get("n", 0)), 99), 0)
+    except ValueError:
+        n = 0
+    msg = FLASH.get(flash, "").replace("{n}", str(n))
+    return templates.TemplateResponse(request, "student_detail.html", {"d": data, "s": data["student"], "base": f"/admin/students/{student_id}",
+                                      "click_token": new_click_token(), "flash": msg, "flash_error": flash == "error"})
 
 
 @page_router.get("/outbox", response_class=HTMLResponse)
