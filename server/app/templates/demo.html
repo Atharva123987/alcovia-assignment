@@ -23,6 +23,10 @@
 <h3>Simulate first app login</h3>
 <form method="post" action="/admin/demo/first-login"><label>Student id <input name="student_id" size="30"></label> <button>Record first login</button></form>
 
+<h3>Study log and nudges</h3>
+<form method="post" action="/admin/demo/study-log"><label>Student id <input name="student_id" size="30"></label> <button>Simulate study log (today)</button></form>
+<form method="post" action="/admin/demo/study-nudges" style="margin-top:8px"><button>Run study nudges now</button> <small>(the daily check for today's IST date; safe to repeat, never double-sends)</small></form>
+
 <h3>Worker</h3>
 <form method="post" action="/admin/demo/worker"><button>Run worker now</button> <small>(the background loop already runs every few seconds; this runs due jobs immediately)</small></form>
 {% endblock %}

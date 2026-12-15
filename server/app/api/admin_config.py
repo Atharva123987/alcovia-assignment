@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..core import timeutil
 from ..core.security import require_admin_page
-from ..services import app_events, payments, settings as settings_svc, templates as tpl
+from ..services import app_events, engagement, payments, study_nudge, settings as settings_svc, templates as tpl
 from ..workers import worker
 from . import admin_history  # noqa: F401  (registers the `ist` Jinja filter)
 from .admin_auth import templates
@@ -25,7 +25,10 @@ SETTING_INFO = {
     "quiet_start": ("Quiet hours start (IST, HH:MM)", "No reminders from here; a due reminder is pushed to the end of quiet hours, never skipped."),
     "quiet_end": ("Quiet hours end (IST, HH:MM)", "Pushed reminders go out at this time. Must differ from the start; the window may cross midnight."),
     "link_ttl_hours": ("Onboarding link lifetime (hours)", "How long a parent's onboarding link works. > 0 and <= 720."),
-    "inactivity_days": ("Inactivity days", "Days without a study log before the nudge ladder starts. 1-365."),
+    "inactivity_days": ("Inactivity days before nudging", "Consecutive days without a study log (counting today) before the student is nudged. 1 = from the first missed day. 1-365."),
+    "study_nudge_time": ("Daily study nudge time (IST, HH:MM)", "When the daily check runs. Inside quiet hours it goes out at the end of quiet hours instead."),
+    "study_parent_delay_hours": ("Parent nudge delay (hours)", "No study log this long after the student was nudged -> the parent is nudged (the same day). > 0 and <= 24."),
+    "study_cro_after_days": ("CRO escalation after (missed days)", "Consecutive missed days (up to yesterday) before ONE CRO escalation per inactivity streak. 1-365."),
     "stuck_threshold_hours": ("Stuck threshold (hours)", "A student in one stage longer than this is listed as stuck. > 0 and <= 720."),
     "apk_url": ("App (APK) download URL", "http(s) link sent to parents and students."),
 }
@@ -59,7 +62,7 @@ async def config_page(request: Request):
 @router.post("/config", response_class=HTMLResponse)
 async def config_save(request: Request):
     form = await read_form(request)
-    entered = {k: form.get(k, "") for k in SETTING_INFO}
+    entered = {k: form.get(k, "") for k in SETTING_INFO if k in form}      # a field missing from the form keeps its stored value
     partial = {k: _parse(k, v) for k, v in entered.items()}
     try:
         await run_in_threadpool(settings_svc.update_settings, partial)
@@ -176,3 +179,24 @@ async def demo_first_login(request: Request):
 async def demo_worker(request: Request):
     n = await run_in_threadpool(worker.tick)
     return _demo(request, f"Worker ran {n} due job(s).")
+
+
+@router.post("/demo/study-log", response_class=HTMLResponse)
+async def demo_study_log(request: Request):
+    sid = ((await read_form(request)).get("student_id") or "").strip()
+    if len(sid) != 24 or not ObjectId.is_valid(sid):
+        return _demo(request, "That is not a valid student id.", ok=False, status=400)
+    try:
+        r = await run_in_threadpool(engagement.record_study_log, ObjectId(sid))
+    except LookupError:
+        return _demo(request, "Unknown student.", ok=False, status=404)
+    except engagement.NotLoggedIn:
+        return _demo(request, "That student has not logged in to the app yet.", ok=False, status=403)
+    return _demo(request, f"Study log recorded for {r['date']}." if r["logged"] else f"Already logged today ({r['date']}).", student_id=sid)
+
+
+@router.post("/demo/study-nudges", response_class=HTMLResponse)
+async def demo_study_nudges(request: Request):
+    """Runs the same daily check immediately. Safe: every message has an idempotency key, so it never double-sends today."""
+    c = await run_in_threadpool(study_nudge.run_daily)
+    return _demo(request, "Study nudges ran: " + ", ".join(f"{k} {v}" for k, v in c.items()))

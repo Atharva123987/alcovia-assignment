@@ -20,6 +20,7 @@ DEFAULT_TEMPLATES = {
     "install_escalation_cro": "ESCALATION: {{student_name}} has not logged in to the app after {{max}} reminders ({{stuck_for}} since the app link was sent). Please call the parent {{parent_name}}: {{parent_phone}} {{parent_email}}",
     "nudge_student": "Hi {{student_name}}, don't forget to log today's study session in the Alcovia app!",
     "nudge_parent": "Hi {{parent_name}}, {{student_name}} hasn't logged today's study session yet. A gentle nudge from you may help.",
+    "study_escalation_cro": "STUDY INACTIVITY: {{student_name}} has not logged a study session for {{days_inactive}} day(s) in a row (since {{streak_start}}; last log: {{last_log}}). Student and parent were already nudged. Stage: {{stage}}. Please call the parent {{parent_name}}: {{parent_phone}} {{parent_email}}",
     "nudge_cro": "{{student_name}} has missed the study log {{missed_days}} day(s) in a row. Parent {{parent_name}} ({{parent_phone}}) was already nudged.",
 }
 
@@ -49,10 +50,11 @@ EXTRA = {
     "install_reminder_parent": ("n", "max", "apk_url"), "install_reminder_student": ("n", "max", "apk_url"), "install_reminder_cro": ("n", "max"),
     "install_escalation_cro": ("max", "stuck_for"),
     "nudge_student": ("missed_days",), "nudge_parent": ("missed_days",), "nudge_cro": ("missed_days",),
+    "study_escalation_cro": ("last_log", "days_inactive", "streak_start", "stage"),
 }
 SAMPLE = {"parent_name": "Meera Sharma", "parent_phone": "+919811112345", "parent_email": "meera@example.com", "student_name": "Riya", "student_phone": "+919822223456",
           "link": "https://app.example/onboard/SAMPLE-TOKEN", "ttl_hours": 72, "apk_url": "https://alcovia.example/app.apk", "n": 2, "max": 6,
-          "stuck_for": "1d 4h", "missed_days": 2}
+          "stuck_for": "1d 4h", "missed_days": 2, "last_log": "2026-12-10", "days_inactive": 3, "streak_start": "2026-12-11", "stage": "Onboarded"}
 MAX_BODY = 1000
 PLACEHOLDER = re.compile(r"{{\s*(\w+)\s*}}")
 

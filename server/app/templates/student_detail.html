@@ -14,6 +14,7 @@
 <tr><td>Source / CRO</td><td>{{ s.source or '-' }} / {{ s.cro_name or s.cro_code or '-' }}</td></tr>
 <tr><td>Reminders</td><td>form {{ s.form_reminders }}, install {{ s.install_reminders }}</td></tr>
 <tr><td>Escalations</td><td>{% for k, e in s.escalations.items() %}{{ k }} at {{ e.at_ist or '-' }} (after {{ e.reminders_sent }} reminders){% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</td></tr>
+<tr><td>Engagement</td><td>{% if s.engagement.onboarded %}last study log: {{ s.engagement.last_log or 'never' }}{% if s.engagement.logged_today %} (today){% endif %}<br>inactivity streak: {{ s.engagement.streak_days }} day(s){% if s.engagement.streak_start %} since {{ s.engagement.streak_start }}{% endif %}{% else %}not onboarded yet: no study nudges{% endif %}</td></tr>
 <tr><td>Timeline</td><td>created {{ s.created_at_ist or '-' }}<br>link sent {{ s.facts_ist.link_sent_at or '-' }}<br>form completed {{ s.facts_ist.form_completed_at or '-' }}<br>app link sent {{ s.facts_ist.app_link_sent_at or '-' }}<br>first app login {{ s.facts_ist.first_app_login_at or '-' }}<br>onboarded {{ s.facts_ist.onboarding_completed_at or '-' }}</td></tr>
 </table>
 
