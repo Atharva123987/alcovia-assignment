@@ -59,17 +59,24 @@ def _row(s, info, now, threshold, max_n, problems, cros):
             "created_at": (stage_svc._aware(s.get("created_at")) or info.since).isoformat()}
 
 
-def build_pipeline(raw_params: dict | None = None) -> dict:
-    p = parse_params(raw_params or {})
+def load_rows() -> dict:
+    """Every student's derived row + the raw attention items (shared with services/attention.py). Constant queries."""
     cfg, now = get_settings(), timeutil.now()
     threshold, max_n = cfg["stuck_threshold_hours"] * 3600, cfg["max_reminders"]
     db = get_db()
     docs = list(db.students.find({}, PROJECTION))
     cros = {c["code"]: c.get("name") for c in db.cros.find({}, {"code": 1, "name": 1})}
-    problems = defaultdict(list)
-    for item in attention_items():
+    problems, items = defaultdict(list), attention_items()
+    for item in items:
         problems[item["student_id"]].append(item["problem"])
     rows = [_row(s, info, now, threshold, max_n, problems, cros) for s, info in zip(docs, stage_svc.stages_for(docs))]
+    return {"rows": rows, "items": items, "max_n": max_n, "now": now, "threshold_hours": cfg["stuck_threshold_hours"]}
+
+
+def build_pipeline(raw_params: dict | None = None) -> dict:
+    p = parse_params(raw_params or {})
+    loaded = load_rows()
+    rows, max_n, now = loaded["rows"], loaded["max_n"], loaded["now"]
     counts = {n: 0 for n in STAGE_NAMES}
     for r in rows:
         counts[r["stage"]] += 1

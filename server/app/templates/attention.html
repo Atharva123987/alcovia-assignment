@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Needs attention{% endblock %}
+{% block body %}
+<h2>Needs attention <small style="font-weight:normal;color:#666">({{ d.total }} problem{{ '' if d.total == 1 else 's' }}, {{ d.students }} student{{ '' if d.students == 1 else 's' }})</small></h2>
+<p>Everything here is derived from live data: when a problem is fixed it disappears by itself.</p>
+<p><a href="/admin/attention">All</a> |
+{% for key, label in problems.items() %}<a href="{{ link(reason=key, page=None) }}" {% if d.reason == key %}style="font-weight:bold"{% endif %}>{{ key }}: {{ d.counts[key] }}</a>{% if not loop.last %} | {% endif %}{% endfor %}</p>
+{% if d.total == 0 %}
+<p>Nothing needs attention{% if d.reason %} for this reason{% endif %}.</p>
+{% else %}
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">
+<tr><th>Since (IST)</th><th>Student</th><th>Reason</th><th>Detail</th></tr>
+{% for r in d['items'] %}
+<tr>
+ <td>{{ r.at_ist or '-' }}</td>
+ <td>{% if r.student_id %}<a href="/admin/students/{{ r.student_id }}">{{ r.student_name or r.student_id }}</a><br><small>{{ r.stage or '' }}</small>{% else %}-{% endif %}</td>
+ <td><span style="background:#fde0e0;color:#b00020;padding:1px 6px;border-radius:8px">{{ r.problem }}</span><br><small>{{ r.label }}</small></td>
+ <td>{{ r.detail }}</td>
+</tr>
+{% endfor %}
+</table>
+<p>Page {{ d.page }} of {{ d.pages }}
+ {% if d.page > 1 %}<a href="{{ link(page=d.page - 1) }}">Previous</a>{% endif %}
+ {% if d.page < d.pages %}<a href="{{ link(page=d.page + 1) }}">Next</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

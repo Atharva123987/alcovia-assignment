@@ -21,7 +21,7 @@
 {% if d.upcoming %}
 <table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%">
 <tr><th>Job</th><th>Status</th><th>Runs at (IST)</th><th>Attempts</th><th>Last error</th></tr>
-{% for j in d.upcoming %}<tr><td>{{ j.type }}{% if j.n %} #{{ j.n }}{% endif %}</td><td>{{ badge('failed' if j.status == 'failed' else j.status) }}{% if j.status == 'failed' %} <a href="/admin?attention=1">needs attention</a>{% endif %}</td><td>{{ j.run_at_ist or '-' }}</td><td>{{ j.attempts }}/{{ j.max_attempts or '-' }}</td><td>{{ j.last_error or '-' }}</td></tr>{% endfor %}
+{% for j in d.upcoming %}<tr><td>{{ j.type }}{% if j.n %} #{{ j.n }}{% endif %}</td><td>{{ badge('failed' if j.status == 'failed' else j.status) }}{% if j.status == 'failed' %} <a href="/admin/attention">needs attention</a>{% endif %}</td><td>{{ j.run_at_ist or '-' }}</td><td>{{ j.attempts }}/{{ j.max_attempts or '-' }}</td><td>{{ j.last_error or '-' }}</td></tr>{% endfor %}
 </table>
 {% else %}<p>Nothing scheduled.</p>{% endif %}
 
