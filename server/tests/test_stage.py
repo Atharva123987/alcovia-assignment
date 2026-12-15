@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,12 +10,12 @@ from app import db
 from app.core import timeutil
 from app.core.timeutil import IST
 from app.main import app
-from app.services import stage as S
 from app.services import onboarding_link as OL
+from app.services import stage as S
 from app.services.enrollment import enroll_student
 from app.workers import worker
 
-UTC = timezone.utc
+UTC = UTC
 T0 = datetime(2026, 12, 14, 4, 30, tzinfo=UTC)
 NAMES = ["Triggered", "Link sent", "Form completed", "App link sent", "Installed and logged in", "Onboarded"]
 FIELDS = ["created_at", "link_sent_at", "form_completed_at", "app_link_sent_at", "first_app_login_at", "onboarding_completed_at"]
@@ -44,12 +44,12 @@ def test_stage_names_are_exactly_the_specified_ones():
 def test_triggered_with_only_created_at_and_fallback_to_object_id_time():
     d = {"_id": ObjectId(), "created_at": T0}
     assert S.get_stage(d).stage == "Triggered" and S.get_stage(d).since == T0
-    d2 = {"_id": ObjectId()}                                          # no created_at at all: still Triggered, no crash
+    d2 = {"_id": ObjectId()}  # no created_at at all: still Triggered, no crash
     assert S.get_stage(d2).stage == "Triggered" and S.get_stage(d2).since == d2["_id"].generation_time
 
 
 def test_out_of_order_facts_use_the_furthest_stage_and_flag_what_is_missing():
-    d = {"_id": ObjectId(), "created_at": T0, "first_app_login_at": T0 + timedelta(hours=9)}      # logged in with no link/form/apk facts
+    d = {"_id": ObjectId(), "created_at": T0, "first_app_login_at": T0 + timedelta(hours=9)}  # logged in with no link/form/apk facts
     info = S.get_stage(d)
     assert info.stage == "Installed and logged in" and info.since == T0 + timedelta(hours=9)
     assert info.inconsistent == ["link_sent_at", "form_completed_at", "app_link_sent_at"]
@@ -61,7 +61,7 @@ def test_out_of_order_facts_use_the_furthest_stage_and_flag_what_is_missing():
 
 
 def test_a_later_stage_timestamp_earlier_than_a_previous_one_is_still_fine():
-    d = doc(3) | {"link_sent_at": T0 + timedelta(hours=50)}            # clock skew / manual edits: no crash, no reordering
+    d = doc(3) | {"link_sent_at": T0 + timedelta(hours=50)}  # clock skew / manual edits: no crash, no reordering
     assert S.get_stage(d).stage == "App link sent"
 
 
@@ -79,7 +79,7 @@ def test_non_datetime_facts_are_ignored_not_trusted_or_crashing():
 
 
 def test_naive_and_aware_datetimes_both_give_aware_utc():
-    naive = {"_id": ObjectId(), "created_at": datetime(2026, 12, 14, 4, 30), "link_sent_at": datetime(2026, 12, 14, 5, 0)}       # as Mongo returns them by default
+    naive = {"_id": ObjectId(), "created_at": datetime(2026, 12, 14, 4, 30), "link_sent_at": datetime(2026, 12, 14, 5, 0)}  # as Mongo returns them by default
     info = S.get_stage(naive)
     assert info.since == datetime(2026, 12, 14, 5, 0, tzinfo=UTC) and info.since.tzinfo is not None and info.since.utcoffset() == timedelta(0)
     ist = {"_id": ObjectId(), "created_at": datetime(2026, 12, 14, 10, 0, tzinfo=IST)}
@@ -89,8 +89,8 @@ def test_naive_and_aware_datetimes_both_give_aware_utc():
 def test_stuck_for_uses_the_given_clock_and_never_goes_negative():
     info = S.get_stage(doc(1))
     assert info.stuck_for(T0 + timedelta(hours=3)) == 2 * 3600
-    assert info.stuck_for(T0 + timedelta(hours=1)) == 0 and info.stuck_for(T0) == 0                  # before the fact: 0, not negative
-    assert info.stuck_for(datetime(2026, 12, 14, 8, 30)) == 3 * 3600                                 # naive "now" is read as UTC
+    assert info.stuck_for(T0 + timedelta(hours=1)) == 0 and info.stuck_for(T0) == 0  # before the fact: 0, not negative
+    assert info.stuck_for(datetime(2026, 12, 14, 8, 30)) == 3 * 3600  # naive "now" is read as UTC
 
 
 def test_stuck_for_follows_the_fast_forward_clock(database):
@@ -167,14 +167,14 @@ def test_whole_flow_derives_the_stage_after_every_step_with_no_stage_write(clien
     url = OL.latest_sent_url(sid).replace("https://app.alcovia.test", "")
     assert client.post(url, data={"parent_name": "Meera", "student_name": "Riya", "student_phone": ""}).status_code == 200
     s = stage_of(sid)
-    assert s.stage == "Form completed" and s.stuck_for() < 5                         # the instant after the form: APK not yet sent
+    assert s.stage == "Form completed" and s.stuck_for() < 5  # the instant after the form: APK not yet sent
     no_stage_stored(sid)
     drain()
     s = stage_of(sid)
     assert s.stage == "App link sent" and s.since == db.get_db().students.find_one({"_id": sid})["app_link_sent_at"].replace(tzinfo=UTC)
     no_stage_stored(sid)
     timeutil.advance(hours=3)
-    assert 3 * 3600 <= stage_of(sid).stuck_for() < 3 * 3600 + 30                        # stuck duration follows the fast-forward clock
+    assert 3 * 3600 <= stage_of(sid).stuck_for() < 3 * 3600 + 30  # stuck duration follows the fast-forward clock
     assert client.post("/api/app/first-login", json={"student_id": str(sid)}, headers={"X-App-Secret": "dev_app_secret"}).status_code == 200
     s = stage_of(sid)
     assert s.stage == "Installed and logged in" and s.stuck_for() < 5 and s.inconsistent == []
@@ -184,7 +184,7 @@ def test_whole_flow_derives_the_stage_after_every_step_with_no_stage_write(clien
     assert s.stage == "Onboarded" and s.inconsistent == []
     no_stage_stored(sid)
     drain()
-    no_stage_stored(sid)                                                              # workers/reminders never write one either
+    no_stage_stored(sid)  # workers/reminders never write one either
     db.get_db().students.update_one({"_id": sid}, {"$set": {"paused": True}})
     assert stage_of(sid).stage == "Onboarded" and stage_of(sid).paused
 
@@ -202,7 +202,7 @@ def test_endpoint_requires_admin(client):
 def test_endpoint_lists_every_student_with_stage_stuck_paused_and_attention(client):
     timeutil.reset()
     a = enroll_student("trial", "trial:e1", {"name": "Pa", "phone": "+919811112345", "email": ""}, {"name": "Alice", "phone": ""}).student["_id"]
-    b = enroll_student("trial", "trial:e2", {"name": "Pb", "phone": "+919810000000", "email": ""}, {"name": "Bobby", "phone": ""}).student["_id"]   # invalid parent phone
+    b = enroll_student("trial", "trial:e2", {"name": "Pb", "phone": "+919810000000", "email": ""}, {"name": "Bobby", "phone": ""}).student["_id"]  # invalid parent phone
     drain()
     db.get_db().students.update_one({"_id": a}, {"$set": {"paused": True, "form_completed_at": timeutil.now()}})
     timeutil.advance(hours=30)
@@ -243,17 +243,28 @@ def test_endpoint_query_count_does_not_grow_with_students(client, monkeypatch):
     for i in range(12):
         enroll_student("trial", f"trial:n{i}", {"name": "P", "phone": "+919811112345", "email": ""}, {"name": f"S{i}", "phone": ""})
     import app.services.pipeline as P
+
     calls = []
+
     class Wrap:
-        def __init__(self, c): self.c = c
-        def __getattr__(self, n): return getattr(self.c, n)
+        def __init__(self, c):
+            self.c = c
+
+        def __getattr__(self, n):
+            return getattr(self.c, n)
+
         def find(self, *a, **k):
             calls.append(1)
             return self.c.find(*a, **k)
+
     class DBW:
-        def __init__(self, d): self.d = d
-        def __getattr__(self, n): return Wrap(getattr(self.d, n)) if n == "students" else getattr(self.d, n)
+        def __init__(self, d):
+            self.d = d
+
+        def __getattr__(self, n):
+            return Wrap(getattr(self.d, n)) if n == "students" else getattr(self.d, n)
+
     real_get = P.get_db
     monkeypatch.setattr(P, "get_db", lambda: DBW(real_get()))
     r = client.get("/admin/api/students/stages", headers=H)
-    assert r.status_code == 200 and len(r.json()["students"]) == 12 and len(calls) == 1          # one students query for any number of rows
+    assert r.status_code == 200 and len(r.json()["students"]) == 12 and len(calls) == 1  # one students query for any number of rows

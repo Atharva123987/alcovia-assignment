@@ -6,6 +6,7 @@ submit_form is idempotent and crash-repairable:
 - everyone who gets here afterwards (loser, refresh, resubmit, a crash between the steps) just re-runs the two
   idempotent follow-ups: mark the link used, and make sure the `send_app_link` job exists (dedupe key).
 The send_app_link handler itself is task 16."""
+
 from ..core import timeutil
 from ..db import get_db
 from ..workers import queue
@@ -13,8 +14,19 @@ from .contacts import clean_phone
 from .links import LinkResult, mark_used
 
 APP_LINK_JOB = "send_app_link"
-LANGUAGES = [("", "No preference"), ("en", "English"), ("hi", "Hindi"), ("mr", "Marathi"), ("ta", "Tamil"), ("te", "Telugu"),
-             ("bn", "Bengali"), ("gu", "Gujarati"), ("kn", "Kannada"), ("ml", "Malayalam"), ("pa", "Punjabi")]
+LANGUAGES = [
+    ("", "No preference"),
+    ("en", "English"),
+    ("hi", "Hindi"),
+    ("mr", "Marathi"),
+    ("ta", "Tamil"),
+    ("te", "Telugu"),
+    ("bn", "Bengali"),
+    ("gu", "Gujarati"),
+    ("kn", "Kannada"),
+    ("ml", "Malayalam"),
+    ("pa", "Punjabi"),
+]
 LANGUAGE_CODES = {c for c, _ in LANGUAGES}
 NAME_MAX, PHONE_MAX = 100, 20
 
@@ -56,8 +68,6 @@ def finish(res: LinkResult) -> None:
 
 def submit_form(res: LinkResult, values: dict) -> tuple[bool, dict]:
     """Save a validated form for a valid link. Returns (was_first_submit, the student as stored)."""
-    won = get_db().students.update_one(
-        {"_id": res.student["_id"], "form_completed_at": None},
-        {"$set": {**values, "form_completed_at": timeutil.now()}}).modified_count == 1
+    won = get_db().students.update_one({"_id": res.student["_id"], "form_completed_at": None}, {"$set": {**values, "form_completed_at": timeutil.now()}}).modified_count == 1
     finish(res)
     return won, get_db().students.find_one({"_id": res.student["_id"]})

@@ -8,14 +8,33 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, admin_actions, admin_config, admin_attention, admin_history, admin_questions, app_api, app_onboarding, admin_auth, clock, dev, health, onboard, pipeline, settings, trials, webhooks
-from .services import app_link, form_reminders, study_nudge, install_reminders, notify, onboarding_link, reminders  # noqa: F401  (register the job handlers)
+from .api import (
+    admin,
+    admin_actions,
+    admin_attention,
+    admin_auth,
+    admin_config,
+    admin_history,
+    admin_questions,
+    app_api,
+    app_onboarding,
+    clock,
+    dev,
+    health,
+    onboard,
+    pipeline,
+    settings,
+    trials,
+    webhooks,
+)
 from .core.config import cors_origins, worker_enabled
+from .services import app_link, form_reminders, install_reminders, notify, onboarding_link, reminders, study_nudge  # noqa: F401  (register the job handlers)
 from .workers import worker
 
 
 class RedactOnboardTokens(logging.Filter):
     """Onboarding tokens live in the URL path; keep them out of uvicorn's access log."""
+
     _rx = re.compile(r"(/onboard/)[^\s?\"]+")
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -31,7 +50,7 @@ logging.getLogger("uvicorn.access").addFilter(RedactOnboardTokens())
 async def lifespan(_app: FastAPI):
     db.init_db()  # indexes + seed; raises DatabaseUnavailable with a clear message if Mongo is down
     if worker_enabled():
-        study_nudge.ensure_daily_job()    # the recurring daily study check: one pending job, idempotent across restarts
+        study_nudge.ensure_daily_job()  # the recurring daily study check: one pending job, idempotent across restarts
     task = asyncio.create_task(worker.run_forever()) if worker_enabled() else None
     yield
     if task:
@@ -41,10 +60,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Alcovia onboarding engine", lifespan=lifespan)
-if cors_origins():                                     # off by default; explicit origins only, never "*", no credentials
+if cors_origins():  # off by default; explicit origins only, never "*", no credentials
     from fastapi.middleware.cors import CORSMiddleware
-    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_credentials=False,
-                       allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["X-App-Secret", "Content-Type"])
+
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["X-App-Secret", "Content-Type"])
 app.include_router(health.router)
 app.include_router(admin.router)
 app.include_router(clock.router)

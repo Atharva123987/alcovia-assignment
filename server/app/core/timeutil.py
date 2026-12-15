@@ -5,11 +5,12 @@
   Never call datetime.now()/utcnow() elsewhere (a test enforces this).
 - IST helpers use zoneinfo explicitly, so results never depend on the server's TZ.
 """
-from datetime import datetime, timedelta, timezone
+
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-UTC = timezone.utc
+UTC = UTC
 
 
 def _real_utc() -> datetime:
@@ -24,6 +25,7 @@ def real_now() -> datetime:
 
 def get_offset_ms() -> int:
     from ..db import get_db  # lazy: db.seed imports this module
+
     cfg = get_db().settings.find_one({"_id": "config"}, {"clock_offset_ms": 1}) or {}
     return int(cfg.get("clock_offset_ms", 0))
 
@@ -36,16 +38,17 @@ def now() -> datetime:
 def advance(hours: float = 0, minutes: float = 0) -> int:
     """Move the clock forward by hours+minutes. Atomic ($inc). Returns the new offset in ms."""
     from ..db import get_db
+
     delta_ms = round(hours * 3_600_000 + minutes * 60_000)
     if delta_ms <= 0:
         raise ValueError("advance must be positive")
-    doc = get_db().settings.find_one_and_update(
-        {"_id": "config"}, {"$inc": {"clock_offset_ms": delta_ms}}, upsert=True, return_document=True)
+    doc = get_db().settings.find_one_and_update({"_id": "config"}, {"$inc": {"clock_offset_ms": delta_ms}}, upsert=True, return_document=True)
     return int(doc["clock_offset_ms"])
 
 
 def reset() -> int:
     from ..db import get_db
+
     get_db().settings.update_one({"_id": "config"}, {"$set": {"clock_offset_ms": 0}}, upsert=True)
     return 0
 

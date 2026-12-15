@@ -3,7 +3,6 @@ from datetime import timedelta
 import pytest
 
 from app.core import timeutil
-from app.services import providers
 from app.services.providers import UnknownChannel, send
 
 
@@ -15,7 +14,7 @@ def rows(database):
 def test_normal_send_records_delivered_row_with_exact_body(database, channel, to):
     body = "Hi Priya,\nclick https://x.test/onboard/abc?x=1&y=2 — ₹499 «done»  "
     r = send(channel, to, body, template_key="link", student_id="s1", idempotency_key="k1")
-    assert r["status"] == "delivered" and r["body"] == body            # exact, byte for byte
+    assert r["status"] == "delivered" and r["body"] == body  # exact, byte for byte
     assert (r["channel"], r["recipient"], r["template_key"], r["student_id"]) == (channel, to, "link", "s1")
     assert r["attempts"] == 1 and r["failure_reason"] is None
     assert [h["status"] for h in r["status_history"]] == ["sent", "delivered"]
@@ -29,12 +28,15 @@ def test_timestamps_come_from_the_fast_forward_clock(database):
     assert timedelta(hours=6) - timedelta(seconds=3) < r["created_at"] - timeutil.real_now() < timedelta(hours=6, seconds=3)
 
 
-@pytest.mark.parametrize("channel,to,reason", [
-    ("sms", "+919811110000", "invalid_number"),
-    ("whatsapp", "9811110000", "invalid_number"),
-    ("sms", "12345", "invalid_number"),
-    ("sms", "not-a-number", "invalid_number"),
-])
+@pytest.mark.parametrize(
+    "channel,to,reason",
+    [
+        ("sms", "+919811110000", "invalid_number"),
+        ("whatsapp", "9811110000", "invalid_number"),
+        ("sms", "12345", "invalid_number"),
+        ("sms", "not-a-number", "invalid_number"),
+    ],
+)
 def test_invalid_numbers_fail_permanently_with_reason(database, channel, to, reason):
     r = send(channel, to, "hello", template_key="t", idempotency_key="k")
     assert (r["status"], r["failure_kind"], r["failure_reason"]) == ("failed", "permanent", reason)
@@ -57,7 +59,7 @@ def test_9999_fails_transiently_on_first_attempt_only(database):
     assert (first["status"], first["failure_kind"], first["failure_reason"]) == ("failed", "transient", "temporary_gateway_error")
     second = send("sms", "+919811119999", "hello", template_key="t", idempotency_key="k9")  # caller retries (task 05 decides when)
     assert second["status"] == "delivered" and second["attempts"] == 2 and second["failure_reason"] is None
-    assert database.notifications.count_documents({}) == 1                       # same outbox row, attempts counted
+    assert database.notifications.count_documents({}) == 1  # same outbox row, attempts counted
     assert [h["status"] for h in second["status_history"]] == ["failed", "sent", "delivered"]
 
 

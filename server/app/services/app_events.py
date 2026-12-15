@@ -3,6 +3,7 @@ authenticated login (`first_app_login_at`); the app may also ping `installed` wh
 Both are facts on the student plus one `app_events` row each (unique per student+type), written idempotently:
 the FIRST call wins the guarded update, repeats and concurrent calls change nothing. No stage is stored (task 19
 derives it) and nothing is enqueued here: install reminders (task 18) simply stop when `first_app_login_at` is set."""
+
 from datetime import datetime
 
 from pymongo.errors import DuplicateKeyError
@@ -21,9 +22,12 @@ def _record(student_id, field: str, event_type: str, device: str | None) -> tupl
         raise LookupError(f"Student {student_id} not found")
     at: datetime = student[field]
     try:
-        db.app_events.update_one({"student_id": student_id, "type": event_type},   # also repairs a crash after the student update
-                                 {"$setOnInsert": {"student_id": student_id, "type": event_type, "at": at, "device": device}}, upsert=True)
-    except DuplicateKeyError:                                                       # a concurrent call inserted it first: fine
+        db.app_events.update_one(
+            {"student_id": student_id, "type": event_type},  # also repairs a crash after the student update
+            {"$setOnInsert": {"student_id": student_id, "type": event_type, "at": at, "device": device}},
+            upsert=True,
+        )
+    except DuplicateKeyError:  # a concurrent call inserted it first: fine
         pass
     return first, student
 

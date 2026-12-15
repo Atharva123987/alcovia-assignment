@@ -1,4 +1,5 @@
 """Admin-only dev helpers (no real provider calls)."""
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
@@ -21,8 +22,7 @@ class SimulatePayment(BaseModel):
 def simulate_payment(body: SimulatePayment | None = None):
     """Builds a correctly signed payment.captured payload and runs it through the SAME handler the webhook uses."""
     b = body or SimulatePayment()
-    return payments.simulate_payment(b.payment_id, parent_name=b.parent_name, parent_phone=b.parent_phone, parent_email=b.parent_email,
-                                     student_name=b.student_name, student_phone=b.student_phone)
+    return payments.simulate_payment(b.payment_id, parent_name=b.parent_name, parent_phone=b.parent_phone, parent_email=b.parent_email, student_name=b.student_name, student_phone=b.student_phone)
 
 
 class SimulateFirstLogin(BaseModel):
@@ -34,9 +34,10 @@ def simulate_first_login(body: SimulateFirstLogin):
     """Same service function the app endpoint calls (POST /api/app/first-login), without the app secret."""
     from bson import ObjectId
     from fastapi import HTTPException
+
     if not ObjectId.is_valid(body.student_id) or len(body.student_id) != 24:
         raise HTTPException(status_code=422, detail="student_id is not valid")
     try:
         return app_events.record_first_login(ObjectId(body.student_id), "admin-simulated")
     except LookupError:
-        raise HTTPException(status_code=404, detail="Unknown student")
+        raise HTTPException(status_code=404, detail="Unknown student") from None

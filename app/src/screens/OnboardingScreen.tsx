@@ -53,8 +53,8 @@ export default function OnboardingScreen({ api }: { api: Api }) {
       <Text style={s.progress}>{progressLabel(p)}</Text>
       {p.done || !q ? (
         <>
-          <Text style={s.h1}>You're all set!</Text>
-          <Text>Thanks, we'll use your answers to tailor your plan.</Text>
+          <Text style={s.h1}>You&apos;re all set!</Text>
+          <Text>Thanks, we&apos;ll use your answers to tailor your plan.</Text>
         </>
       ) : (
         <>

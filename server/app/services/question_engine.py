@@ -16,6 +16,7 @@ Decision model
 - Completion: when no eligible unanswered question remains, students.onboarding_completed_at is set ONCE (guarded). It is
   monotonic: it is never unset if questions become eligible later (admin edits, answer flips).
 - The student must have logged in to the app (first_app_login_at) before any of this."""
+
 import logging
 import math
 
@@ -33,10 +34,16 @@ class QuestionError(ValueError):
     """Base class; the API layer (task 22) maps the subclasses to HTTP codes."""
 
 
-class LoginRequired(QuestionError): ...          # 403
-class UnknownQuestion(QuestionError): ...        # 404
-class NotEligible(QuestionError): ...            # 409
-class InvalidAnswer(QuestionError): ...          # 422
+class LoginRequired(QuestionError): ...  # 403
+
+
+class UnknownQuestion(QuestionError): ...  # 404
+
+
+class NotEligible(QuestionError): ...  # 409
+
+
+class InvalidAnswer(QuestionError): ...  # 422
 
 
 # ---------- pure core ----------
@@ -69,7 +76,7 @@ def evaluate(cond, eff: dict, keys: set, depth: int = 0) -> bool:
         return _leaf(cond, eff, keys)
     if len(cond) != 1:
         raise ValueError(f"bad condition {cond!r}")
-    (k, sub), = cond.items()
+    ((k, sub),) = cond.items()
     if k in ("all", "any"):
         if not isinstance(sub, list) or not sub:
             raise ValueError(f"bad condition {cond!r}")
@@ -114,15 +121,13 @@ def analyse(nodes: list[dict], answers: dict) -> dict:
 def next_question_from(nodes: list[dict], answers: dict) -> dict:
     """Pure: {done, question, effective, answered_count, ignored}. Same inputs -> same output, whatever the input order."""
     a = analyse(nodes, answers)
-    return {"done": a["next"] is None, "question": a["next"], "effective": a["effective"],
-            "answered_count": len(a["effective"]), "ignored": a["ignored"]}
+    return {"done": a["next"] is None, "question": a["next"], "effective": a["effective"], "answered_count": len(a["effective"]), "ignored": a["ignored"]}
 
 
 def visible_questions(nodes: list[dict], answers: dict) -> list[dict]:
     """The effective answered questions in order (what the app shows as 'your answers') followed by the next one."""
     a = analyse(nodes, answers)
-    out = [{"key": n["key"], "text": n["text"], "type": n["type"], "answer": a["effective"][n["key"]]}
-           for n in sorted(nodes, key=lambda n: n["order"]) if n["key"] in a["effective"]]
+    out = [{"key": n["key"], "text": n["text"], "type": n["type"], "answer": a["effective"][n["key"]]} for n in sorted(nodes, key=lambda n: n["order"]) if n["key"] in a["effective"]]
     return out
 
 
@@ -167,8 +172,7 @@ def _load(student_id):
 
 def _complete_once(student_id) -> None:
     """Guarded: only the first completion writes; never unset afterwards (monotonic)."""
-    get_db().students.update_one({"_id": student_id, "onboarding_completed_at": {"$in": [None]}},
-                                 {"$set": {"onboarding_completed_at": timeutil.now()}})
+    get_db().students.update_one({"_id": student_id, "onboarding_completed_at": {"$in": [None]}}, {"$set": {"onboarding_completed_at": timeutil.now()}})
 
 
 def progress(student_id) -> dict:
@@ -203,6 +207,6 @@ def record_answer(student_id, question_key: str, value) -> dict:
         upd = {"$set": {"value": stored, "updated_at": t}, "$setOnInsert": {"created_at": t}}
         try:
             get_db().answers.update_one(flt, upd, upsert=True)
-        except DuplicateKeyError:                      # two first answers raced: the second becomes a plain update
+        except DuplicateKeyError:  # two first answers raced: the second becomes a plain update
             get_db().answers.update_one(flt, upd, upsert=True)
     return progress(student_id)

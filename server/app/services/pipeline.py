@@ -3,6 +3,7 @@ Every row is DERIVED: the stage comes from services/stage.py (facts only), 'stuc
 from the existing derived helpers. Constant number of Mongo queries (students, attention x3, cros, settings), whatever the
 number of students. Filtering/sorting/paging happen in Python after loading: fine for v1 (thousands of students); at real
 scale this needs Mongo-side filtering (note for the README)."""
+
 from collections import defaultdict
 from math import ceil
 
@@ -37,26 +38,40 @@ def parse_params(raw: dict) -> dict:
         page = max(int(raw.get("page", 1)), 1)
     except (TypeError, ValueError):
         page = 1
-    return {"stage": stage if stage in STAGE_NAMES else None,
-            "attention": raw.get("attention") in ("1", "true", "on"),
-            "stuck": raw.get("stuck") in ("1", "true", "on"),
-            "q": (raw.get("q") or "").strip()[:100],
-            "sort": raw.get("sort") if raw.get("sort") in SORTS else "stuck",
-            "page": page}
+    return {
+        "stage": stage if stage in STAGE_NAMES else None,
+        "attention": raw.get("attention") in ("1", "true", "on"),
+        "stuck": raw.get("stuck") in ("1", "true", "on"),
+        "q": (raw.get("q") or "").strip()[:100],
+        "sort": raw.get("sort") if raw.get("sort") in SORTS else "stuck",
+        "page": page,
+    }
 
 
 def _row(s, info, now, threshold, max_n, problems, cros):
     stuck = info.stuck_for(now)
     cro = cros.get(s.get("cro_id"))
     onboarded = info.stage == "Onboarded"
-    return {"student_id": str(s["_id"]), "student_name": s.get("student_name"), "parent_name": s.get("parent_name"),
-            "source": s.get("source"), "cro_code": s.get("cro_id"), "cro_name": cro,
-            "stage": info.stage, "stage_index": info.index, "stage_since": info.since.isoformat(),
-            "stuck_for_seconds": int(stuck), "stuck_for": None if onboarded else human_duration(stuck),
-            "stuck": not onboarded and stuck > threshold, "paused": info.paused, "inconsistent": info.inconsistent,
-            "attention": sorted(set(problems.get(s["_id"], []))),
-            "form_reminders": f"{s.get('form_reminders_sent') or 0}/{max_n}", "install_reminders": f"{s.get('install_reminders_sent') or 0}/{max_n}",
-            "created_at": (stage_svc._aware(s.get("created_at")) or info.since).isoformat()}
+    return {
+        "student_id": str(s["_id"]),
+        "student_name": s.get("student_name"),
+        "parent_name": s.get("parent_name"),
+        "source": s.get("source"),
+        "cro_code": s.get("cro_id"),
+        "cro_name": cro,
+        "stage": info.stage,
+        "stage_index": info.index,
+        "stage_since": info.since.isoformat(),
+        "stuck_for_seconds": int(stuck),
+        "stuck_for": None if onboarded else human_duration(stuck),
+        "stuck": not onboarded and stuck > threshold,
+        "paused": info.paused,
+        "inconsistent": info.inconsistent,
+        "attention": sorted(set(problems.get(s["_id"], []))),
+        "form_reminders": f"{s.get('form_reminders_sent') or 0}/{max_n}",
+        "install_reminders": f"{s.get('install_reminders_sent') or 0}/{max_n}",
+        "created_at": (stage_svc._aware(s.get("created_at")) or info.since).isoformat(),
+    }
 
 
 def load_rows() -> dict:
@@ -69,7 +84,7 @@ def load_rows() -> dict:
     problems, items = defaultdict(list), attention_items()
     for item in items:
         problems[item["student_id"]].append(item["problem"])
-    rows = [_row(s, info, now, threshold, max_n, problems, cros) for s, info in zip(docs, stage_svc.stages_for(docs))]
+    rows = [_row(s, info, now, threshold, max_n, problems, cros) for s, info in zip(docs, stage_svc.stages_for(docs), strict=True)]
     return {"rows": rows, "items": items, "max_n": max_n, "now": now, "threshold_hours": cfg["stuck_threshold_hours"]}
 
 
@@ -90,15 +105,28 @@ def build_pipeline(raw_params: dict | None = None) -> dict:
     if p["q"]:
         needle = p["q"].lower()
         rows = [r for r in rows if needle in (r["student_name"] or "").lower() or needle in (r["parent_name"] or "").lower()]
-    onboarded_last = lambda r: r["stage"] == "Onboarded"
+
+    def onboarded_last(r):
+        return r["stage"] == "Onboarded"
+
     if p["sort"] == "created":
         rows.sort(key=lambda r: r["created_at"], reverse=True)
     elif p["sort"] == "stage":
         rows.sort(key=lambda r: (r["stage_index"], -r["stuck_for_seconds"]))
-    else:                                                  # default: stuck longest first, Onboarded last
+    else:  # default: stuck longest first, Onboarded last
         rows.sort(key=lambda r: (onboarded_last(r), -r["stuck_for_seconds"]))
     total = len(rows)
     pages = max(ceil(total / PER_PAGE), 1)
     page = min(p["page"], pages)
-    return {"students": rows[(page - 1) * PER_PAGE: page * PER_PAGE], "counts": counts, "total": total, "total_all": total_all,
-            "page": page, "pages": pages, "per_page": PER_PAGE, "filters": p, "max_reminders": max_n, "now": now.isoformat()}
+    return {
+        "students": rows[(page - 1) * PER_PAGE : page * PER_PAGE],
+        "counts": counts,
+        "total": total,
+        "total_all": total_all,
+        "page": page,
+        "pages": pages,
+        "per_page": PER_PAGE,
+        "filters": p,
+        "max_reminders": max_n,
+        "now": now.isoformat(),
+    }

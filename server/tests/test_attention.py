@@ -2,7 +2,6 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
-from bson import ObjectId
 from fastapi.testclient import TestClient
 from pymongo.collection import Collection
 
@@ -10,10 +9,8 @@ from app import db
 from app.core import timeutil
 from app.core.timeutil import IST
 from app.main import app
-from app.services import attention as A
 from app.services import onboarding_link as OL
 from app.services.enrollment import enroll_student
-from app.services.escalation import escalate
 from app.services.notify import attention_items, notify, student_needs_attention
 from app.workers import worker
 
@@ -65,7 +62,8 @@ def run_reminders(sid, n=12):
         if j is None:
             return
         set_now(max(j["run_at"], timeutil.now()) + timedelta(minutes=1))
-        drain(); drain()
+        drain()
+        drain()
 
 
 # ---------- reasons from magic values ----------
@@ -80,12 +78,13 @@ def test_invalid_phone_shows_with_the_right_reason(client):
 def test_bounced_email_shows_as_contact_problem_when_delivered_via_fallback(client):
     sid = enroll(phone="+919811112345", email="x@bounce.test")
     drain()
-    notify(sid, "parent", "demo", "apk_parent", "demo:chain", channels=["email", "sms"])      # email bounces -> falls back to sms and delivers
-    drain(); drain()
+    notify(sid, "parent", "demo", "apk_parent", "demo:chain", channels=["email", "sms"])  # email bounces -> falls back to sms and delivers
+    drain()
+    drain()
     r = [x for x in rows_for(client, sid) if x["problem"] == "contact_problem"]
     assert r and "email bounced" in r[0]["detail"] and "x@bounce.test" in r[0]["detail"]
     failed = [x for x in rows_for(client, sid) if x["problem"] == "delivery_failed"]
-    assert any("email bounced" in x["detail"] for x in failed)                                  # the email-only link message failed outright
+    assert any("email bounced" in x["detail"] for x in failed)  # the email-only link message failed outright
 
 
 def test_escalated_student_appears_after_max_reminders(client):
@@ -97,31 +96,36 @@ def test_escalated_student_appears_after_max_reminders(client):
     r = [x for x in rows_for(client, sid) if x["problem"] == "parent_unresponsive"]
     assert len(r) == 1 and "onboarding form" in r[0]["detail"] and r[0]["kind"] == "form" and r[0]["at_ist"]
     url = OL.latest_sent_url(sid).replace("https://app.alcovia.test", "")
-    assert client.post(url, data={"parent_name": "P", "student_name": "Riya"}).status_code == 200      # parent finally acts
+    assert client.post(url, data={"parent_name": "P", "student_name": "Riya"}).status_code == 200  # parent finally acts
     assert [x for x in rows_for(client, sid) if x["problem"] == "parent_unresponsive"] == []
 
 
 def test_stuck_beyond_threshold_and_onboarded_or_fresh_excluded(client):
     now = timeutil.now()
-    mk = lambda name, hours, **kw: db.get_db().students.insert_one({"student_name": name, "parent_name": "P", "created_at": now - timedelta(hours=hours), "link_sent_at": now - timedelta(hours=hours), **kw}).inserted_id
-    old, fresh, done = mk("Old", 30), mk("Fresh", 2), mk("Done", 100, form_completed_at=now, app_link_sent_at=now, first_app_login_at=now, onboarding_completed_at=now)
-    paused = mk("Paused", 50, paused=True)
+    mk = lambda name, hours, **kw: (
+        db.get_db().students.insert_one({"student_name": name, "parent_name": "P", "created_at": now - timedelta(hours=hours), "link_sent_at": now - timedelta(hours=hours), **kw}).inserted_id
+    )
+    old, _fresh, _done = mk("Old", 30), mk("Fresh", 2), mk("Done", 100, form_completed_at=now, app_link_sent_at=now, first_app_login_at=now, onboarding_completed_at=now)
+    mk("Paused", 50, paused=True)
     assert {x["student_name"] for x in att(client, reason="stuck")["items"]} == {"Old", "Paused"}
     assert any("(paused)" in x["detail"] for x in att(client, reason="stuck")["items"])
     assert "Link sent for 1d 6h" in [x["detail"] for x in rows_for(client, old)][0]
-    db.get_db().settings.update_one({"_id": "config"}, {"$set": {"stuck_threshold_hours": 1}})          # configurable
+    db.get_db().settings.update_one({"_id": "config"}, {"$set": {"stuck_threshold_hours": 1}})  # configurable
     assert {x["student_name"] for x in att(client, reason="stuck")["items"]} == {"Old", "Paused", "Fresh"}
 
 
 def test_failed_jobs_appear_and_finished_notify_jobs_do_not(client):
     sid = enroll()
     drain()
-    db.get_db().jobs.insert_one({"type": "send_app_link", "dedupe_key": f"send_app_link:{sid}", "status": "failed", "run_at": timeutil.now(), "attempts": 5,
-                                 "payload": {"student_id": str(sid)}, "last_error": "boom"})
+    db.get_db().jobs.insert_one(
+        {"type": "send_app_link", "dedupe_key": f"send_app_link:{sid}", "status": "failed", "run_at": timeutil.now(), "attempts": 5, "payload": {"student_id": str(sid)}, "last_error": "boom"}
+    )
     n = db.get_db().notifications.find_one({"student_id": sid})
-    db.get_db().jobs.insert_one({"type": "notify", "dedupe_key": "notify:x", "status": "failed", "run_at": timeutil.now(), "attempts": 5, "payload": {"idempotency_key": n["idempotency_key"]}, "last_error": "late"})
+    db.get_db().jobs.insert_one(
+        {"type": "notify", "dedupe_key": "notify:x", "status": "failed", "run_at": timeutil.now(), "attempts": 5, "payload": {"idempotency_key": n["idempotency_key"]}, "last_error": "late"}
+    )
     r = [x for x in rows_for(client, sid) if x["problem"] == "job_failed"]
-    assert len(r) == 1 and "send_app_link failed after 5 attempts: boom" in r[0]["detail"]          # delivered notification's failed job is ignored
+    assert len(r) == 1 and "send_app_link failed after 5 attempts: boom" in r[0]["detail"]  # delivered notification's failed job is ignored
 
 
 def test_student_with_several_problems_shows_each_reason(client):
@@ -140,14 +144,23 @@ def test_problem_disappears_when_the_contact_is_corrected_or_a_later_send_succee
     sid = enroll(phone="+919811110000", email="")
     drain()
     assert student_needs_attention(sid)
-    db.get_db().students.update_one({"_id": sid}, {"$set": {"parent_phone": "+919811112345"}})          # admin corrects the number
+    db.get_db().students.update_one({"_id": sid}, {"$set": {"parent_phone": "+919811112345"}})  # admin corrects the number
     assert not student_needs_attention(sid) and attention_items(sid) == [] and rows_for(client, sid) == []
     db.get_db().students.update_one({"_id": sid}, {"$set": {"parent_phone": "+919811110000"}})
-    assert student_needs_attention(sid)                                                                 # wrong again -> back
-    n = db.get_db().notifications.find_one({"student_id": sid, "status": "failed"})
-    db.get_db().notifications.insert_one({"idempotency_key": "later", "student_id": sid, "recipient_role": "parent", "status": "delivered", "attempts": 1, "created_at": timeutil.now(),
-                                          "attempt_log": [{"attempt": 1, "channel": "sms", "recipient": "+919811110000", "status": "delivered", "kind": None, "reason": None, "at": timeutil.now() + timedelta(minutes=5)}]})
-    assert not student_needs_attention(sid)                                                              # a later delivery to the same address fixed it
+    assert student_needs_attention(sid)  # wrong again -> back
+    db.get_db().notifications.find_one({"student_id": sid, "status": "failed"})
+    db.get_db().notifications.insert_one(
+        {
+            "idempotency_key": "later",
+            "student_id": sid,
+            "recipient_role": "parent",
+            "status": "delivered",
+            "attempts": 1,
+            "created_at": timeutil.now(),
+            "attempt_log": [{"attempt": 1, "channel": "sms", "recipient": "+919811110000", "status": "delivered", "kind": None, "reason": None, "at": timeutil.now() + timedelta(minutes=5)}],
+        }
+    )
+    assert not student_needs_attention(sid)  # a later delivery to the same address fixed it
 
 
 def test_unfixed_problem_stays_and_other_students_are_unaffected(client):
@@ -165,7 +178,7 @@ def test_page_content_filters_nav_and_empty_state(client):
     sid = enroll(phone="+919811110000", email="")
     drain()
     html = client.get("/admin/attention").text
-    assert f'/admin/students/{sid}' in html and "delivery_failed" in html and "invalid phone number" in html and "Riya" in html
+    assert f"/admin/students/{sid}" in html and "delivery_failed" in html and "invalid phone number" in html and "Riya" in html
     assert "Nothing needs attention for this reason" in client.get("/admin/attention?reason=stuck").text
     assert "invalid phone number" in client.get("/admin/attention?reason=delivery_failed").text
     assert client.get("/admin/attention?reason=<script>&page=zz").status_code == 200
@@ -177,14 +190,18 @@ def test_autoescape_and_pagination(client):
     html = client.get("/admin/attention").text
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     now = timeutil.now()
-    db.get_db().jobs.insert_many([{"type": "x", "dedupe_key": f"x:{i}", "status": "failed", "run_at": now - timedelta(minutes=i), "attempts": 5, "payload": {"student_id": str(sid)}, "last_error": "e"} for i in range(120)])
+    db.get_db().jobs.insert_many(
+        [{"type": "x", "dedupe_key": f"x:{i}", "status": "failed", "run_at": now - timedelta(minutes=i), "attempts": 5, "payload": {"student_id": str(sid)}, "last_error": "e"} for i in range(120)]
+    )
     d1, d2, d3 = att(client, reason="job_failed"), att(client, reason="job_failed", page="2"), att(client, reason="job_failed", page="3")
     assert (d1["total"], d1["pages"]) == (120, 3) and [len(d["items"]) for d in (d1, d2, d3)] == [50, 50, 20] and att(client, reason="job_failed", page="99")["page"] == 3
     assert att(client, reason="nope")["total"] == att(client)["total"] and att(client, page="-5")["page"] == 1
 
 
 def test_auth_cases(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         r = c.get("/admin/attention", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/admin/login"
@@ -194,7 +211,7 @@ def test_auth_cases(monkeypatch, test_uri):
 
 
 def test_json_matches_page_and_pipeline_badges(client):
-    sid = enroll(phone="+919811110000", email="")
+    enroll(phone="+919811110000", email="")
     drain()
     d = att(client)
     html = client.get("/admin/attention").text

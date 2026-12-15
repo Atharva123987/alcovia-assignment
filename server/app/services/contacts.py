@@ -1,4 +1,5 @@
 """Small contact-format validators shared by the admin trial form (and later the parent form)."""
+
 import re
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

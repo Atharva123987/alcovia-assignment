@@ -55,9 +55,12 @@ async def grant_trial(request: Request):
         return _form(request, values, errors, token, 400)
     try:
         result = await run_in_threadpool(
-            enroll_student, "trial", f"trial:{token}",
+            enroll_student,
+            "trial",
+            f"trial:{token}",
             {"name": values["parent_name"], "phone": clean_phone(values["parent_phone"]), "email": clean_email(values["parent_email"])},
-            {"name": values["student_name"], "phone": clean_phone(values["student_phone"])})
+            {"name": values["student_name"], "phone": clean_phone(values["student_phone"])},
+        )
     except EnrollmentError as e:  # defensive: validation above should already have caught it
         return _form(request, values, {"_": str(e)}, token, 400)
     return templates.TemplateResponse(request, "trial_done.html", {"student": result.student, "already": not result.created})

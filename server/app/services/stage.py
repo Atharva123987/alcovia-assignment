@@ -11,9 +11,10 @@ Rule for out-of-order data: the stage is the FURTHEST stage whose fact is set (m
 that fact's timestamp. Earlier facts that are missing are listed in `inconsistent` (e.g. a first login before the
 form was recorded) so an admin can see the anomaly; nothing crashes. A fact counts only if it is a datetime.
 `paused` is shown alongside the stage, never instead of it. Pure functions: no DB access, so unit-testable."""
+
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Iterable
 
 from ..core import timeutil
 
@@ -26,7 +27,7 @@ STAGES = [  # (name, the student field holding the fact)
     ("Onboarded", "onboarding_completed_at"),
 ]
 FACT_FIELDS = [f for _, f in STAGES] + ["paused"]
-PROJECTION = {f: 1 for f in FACT_FIELDS} | {"student_name": 1, "parent_name": 1}   # load only what the stage needs
+PROJECTION = {f: 1 for f in FACT_FIELDS} | {"student_name": 1, "parent_name": 1}  # load only what the stage needs
 
 
 def _aware(v) -> datetime | None:
@@ -42,7 +43,7 @@ class StageInfo:
     index: int
     since: datetime
     paused: bool = False
-    inconsistent: list[str] = field(default_factory=list)       # earlier facts that are missing although a later one is set
+    inconsistent: list[str] = field(default_factory=list)  # earlier facts that are missing although a later one is set
 
     def stuck_for(self, now: datetime | None = None) -> float:
         """Seconds in this stage, on the (fast-forwardable) clock; never negative."""
@@ -51,9 +52,9 @@ class StageInfo:
 
 def get_stage(student: dict) -> StageInfo:
     facts = {}
-    for name, f in STAGES:
+    for _name, f in STAGES:
         v = _aware(student.get(f))
-        if f == "created_at" and v is None:                      # Triggered = the doc exists; fall back to its creation time
+        if f == "created_at" and v is None:  # Triggered = the doc exists; fall back to its creation time
             v = student["_id"].generation_time if "_id" in student else timeutil.now()
         facts[f] = v
     furthest = max(i for i, (_, f) in enumerate(STAGES) if facts[f] is not None)

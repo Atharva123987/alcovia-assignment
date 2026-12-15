@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from bson import ObjectId
@@ -68,17 +68,27 @@ def test_full_flow_history_in_order_with_channels_templates_and_ist_times(client
     set_now(ist(10))
     sid = enroll(student_phone="+919822223456")
     drain()
-    set_now(ist(14, 5)); drain(); drain()                                                  # form reminder 1
+    set_now(ist(14, 5))
+    drain()
+    drain()  # form reminder 1
     url = OL.latest_sent_url(sid).replace("https://app.alcovia.test", "")
     assert client.post(url, data={"parent_name": "Parent1", "student_name": "Riya", "student_phone": "+919822223456"}).status_code == 200
-    set_now(ist(14, 10)); drain()                                                          # APK messages
-    set_now(ist(19, 0)); drain(); drain()                                                  # install reminder 1 (due 18:10)
+    set_now(ist(14, 10))
+    drain()  # APK messages
+    set_now(ist(19, 0))
+    drain()
+    drain()  # install reminder 1 (due 18:10)
     d = hist(client, sid)
-    got = [(n["template_key"], n["recipient_role"]) for n in d["notifications"]]
+    [(n["template_key"], n["recipient_role"]) for n in d["notifications"]]
     keys = [n["idempotency_key"] for n in d["notifications"]]
-    assert keys[0].startswith("onboard-link:") and any(k.startswith("form-reminder:") for k in keys) and any(k.startswith("app-link:") for k in keys) and any(k.startswith("install-reminder:") for k in keys)
+    assert (
+        keys[0].startswith("onboard-link:")
+        and any(k.startswith("form-reminder:") for k in keys)
+        and any(k.startswith("app-link:") for k in keys)
+        and any(k.startswith("install-reminder:") for k in keys)
+    )
     stamps = [n["created_at"] for n in d["notifications"]]
-    assert stamps == sorted(stamps)                                                         # oldest first
+    assert stamps == sorted(stamps)  # oldest first
     first = d["notifications"][0]
     assert first["created_at_ist"] == timeutil.fmt_ist(datetime.fromisoformat(first["created_at"])) and first["created_at_ist"].endswith("IST") and first["created_at_ist"].startswith("2026-12-14 10:")
     by = {n["idempotency_key"]: n for n in d["notifications"]}
@@ -96,10 +106,14 @@ def test_full_flow_history_in_order_with_channels_templates_and_ist_times(client
 # ---------- attempts / failures ----------
 def test_fallback_chain_shows_every_attempt_with_reasons(client):
     sid = enroll(phone="+919811110000", email="ok@example.com")
-    notify(sid, "parent", "demo", "apk_parent", "demo:chain")                              # default chain sms -> whatsapp -> email
-    drain(); drain()
+    notify(sid, "parent", "demo", "apk_parent", "demo:chain")  # default chain sms -> whatsapp -> email
+    drain()
+    drain()
     n = next(x for x in hist(client, sid)["notifications"] if x["idempotency_key"] == "demo:chain")
-    assert [(a["channel"], a["status"], a["reason"], a["kind"]) for a in n["attempt_log"]][:2] == [("sms", "failed", "invalid_number", "permanent"), ("whatsapp", "failed", "invalid_number", "permanent")]
+    assert [(a["channel"], a["status"], a["reason"], a["kind"]) for a in n["attempt_log"]][:2] == [
+        ("sms", "failed", "invalid_number", "permanent"),
+        ("whatsapp", "failed", "invalid_number", "permanent"),
+    ]
     assert [(a["channel"], a["status"]) for a in n["attempt_log"]][2] == ("email", "delivered")
     assert n["status"] == "delivered" and n["channel"] == "email" and n["recipient"] == "ok@example.com" and n["attempts"] == 3 and n["had_problem"]
     assert all(a["at_ist"].endswith("IST") for a in n["attempt_log"])
@@ -122,7 +136,9 @@ def test_transient_failure_shows_two_attempts(client):
     sid = enroll(phone="+919811119999", email="")
     notify(sid, "parent", "demo", "apk_parent", "demo:transient", channels=["sms"])
     drain()
-    set_now(ist(10, 2)); drain(); drain()
+    set_now(ist(10, 2))
+    drain()
+    drain()
     n = next(x for x in hist(client, sid)["notifications"] if x["idempotency_key"] == "demo:transient")
     assert n["attempts"] == 2 and [a["status"] for a in n["attempt_log"]] == ["failed", "delivered"] and n["attempt_log"][0]["kind"] == "transient" and n["status"] == "delivered"
 
@@ -140,19 +156,29 @@ def test_manual_flag_is_displayed_when_present(client):
 def test_upcoming_jobs_with_ist_run_at_including_quiet_hours_push(client):
     set_now(ist(18, 0))
     sid = enroll()
-    drain()                                                                                 # link sent at 18:00 -> reminder 1 due 22:00 -> pushed to 08:00
+    drain()  # link sent at 18:00 -> reminder 1 due 22:00 -> pushed to 08:00
     d = hist(client, sid)
     job = next(j for j in d["upcoming"] if j["type"] == "form_reminder")
     assert job["status"] == "pending" and job["run_at_ist"] == "2026-12-15 08:00 IST" and job["n"] == 1 and job["attempts"] == 0
     page = client.get(f"/admin/students/{sid}").text
     assert "2026-12-15 08:00 IST" in page and "form_reminder #1" in page
-    assert not any(j["type"] == "send_onboarding_link" for j in d["upcoming"])             # done jobs are not "upcoming"
+    assert not any(j["type"] == "send_onboarding_link" for j in d["upcoming"])  # done jobs are not "upcoming"
 
 
 def test_failed_jobs_appear_and_link_to_attention(client):
     sid = enroll()
-    db.get_db().jobs.insert_one({"type": "send_app_link", "dedupe_key": f"send_app_link:{sid}", "status": "failed", "run_at": timeutil.now(), "attempts": 5, "max_attempts": 5,
-                                 "payload": {"student_id": str(sid)}, "last_error": "boom <b>x</b>"})
+    db.get_db().jobs.insert_one(
+        {
+            "type": "send_app_link",
+            "dedupe_key": f"send_app_link:{sid}",
+            "status": "failed",
+            "run_at": timeutil.now(),
+            "attempts": 5,
+            "max_attempts": 5,
+            "payload": {"student_id": str(sid)},
+            "last_error": "boom <b>x</b>",
+        }
+    )
     d = hist(client, sid)
     assert any(j["status"] == "failed" and j["last_error"] == "boom <b>x</b>" for j in d["upcoming"])
     page = client.get(f"/admin/students/{sid}").text
@@ -161,7 +187,11 @@ def test_failed_jobs_appear_and_link_to_attention(client):
 
 # ---------- student page basics ----------
 def test_summary_fields_and_empty_state(client):
-    sid = db.get_db().students.insert_one({"student_name": "Lonely", "parent_name": "P", "parent_phone": "+919811112345", "source": "razorpay", "cro_id": "cro_1", "created_at": timeutil.now()}).inserted_id
+    sid = (
+        db.get_db()
+        .students.insert_one({"student_name": "Lonely", "parent_name": "P", "parent_phone": "+919811112345", "source": "razorpay", "cro_id": "cro_1", "created_at": timeutil.now()})
+        .inserted_id
+    )
     page = client.get(f"/admin/students/{sid}").text
     assert "Lonely" in page and "Triggered" in page and "razorpay" in page and "Asha Verma" in page and "No notifications yet" in page and "Nothing scheduled" in page and "form 0/6" in page
 
@@ -194,10 +224,10 @@ def test_autoescape_in_names_and_bodies(client):
 
 
 def test_ist_filter_is_timezone_independent():
-    utc = datetime(2026, 12, 14, 4, 30, tzinfo=timezone.utc)
-    assert H.ist(utc) == "2026-12-14 10:00 IST" and H.ist(datetime(2026, 12, 14, 4, 30)) == "2026-12-14 10:00 IST"          # naive Mongo value = UTC
+    utc = datetime(2026, 12, 14, 4, 30, tzinfo=UTC)
+    assert H.ist(utc) == "2026-12-14 10:00 IST" and H.ist(datetime(2026, 12, 14, 4, 30)) == "2026-12-14 10:00 IST"  # naive Mongo value = UTC
     assert H.ist(datetime(2026, 12, 14, 10, 0, tzinfo=IST)) == "2026-12-14 10:00 IST" and H.ist(None) is None and H.ist("x") is None
-    assert H.ist(datetime(2026, 6, 30, 20, 0, tzinfo=timezone.utc)) == "2026-07-01 01:30 IST"
+    assert H.ist(datetime(2026, 6, 30, 20, 0, tzinfo=UTC)) == "2026-07-01 01:30 IST"
 
 
 # ---------- outbox ----------
@@ -206,10 +236,24 @@ def seed_rows(n, students=1, **over):
     sids = [db.get_db().students.insert_one({"student_name": f"S{i}", "parent_name": "P", "created_at": now}).inserted_id for i in range(students)]
     rows = []
     for i in range(n):
-        rows.append({"idempotency_key": f"seed:{ObjectId()}", "student_id": sids[i % students], "recipient_role": "parent", "kind": "demo", "template_key": "apk_parent",
-                     "body": f"message {i}", "status": "delivered", "channel_idx": 0, "channel_used": "sms", "channels": [{"channel": "sms", "to": f"+9198111{i:05d}"}],
-                     "attempts": 1, "attempt_log": [{"attempt": 1, "channel": "sms", "attempt_in_channel": 1, "recipient": f"+9198111{i:05d}", "status": "delivered", "kind": None, "reason": None, "at": now}],
-                     "created_at": now - timedelta(seconds=n - i), **over})
+        rows.append(
+            {
+                "idempotency_key": f"seed:{ObjectId()}",
+                "student_id": sids[i % students],
+                "recipient_role": "parent",
+                "kind": "demo",
+                "template_key": "apk_parent",
+                "body": f"message {i}",
+                "status": "delivered",
+                "channel_idx": 0,
+                "channel_used": "sms",
+                "channels": [{"channel": "sms", "to": f"+9198111{i:05d}"}],
+                "attempts": 1,
+                "attempt_log": [{"attempt": 1, "channel": "sms", "attempt_in_channel": 1, "recipient": f"+9198111{i:05d}", "status": "delivered", "kind": None, "reason": None, "at": now}],
+                "created_at": now - timedelta(seconds=n - i),
+                **over,
+            }
+        )
     db.get_db().notifications.insert_many(rows)
     return sids
 
@@ -238,7 +282,7 @@ def test_outbox_filters_and_combinations(client):
 
 
 def test_outbox_search_is_literal_not_regex(client):
-    sids = seed_rows(3)
+    seed_rows(3)
     db.get_db().notifications.update_one({"body": "message 0"}, {"$set": {"body": "price (a.b) [x]+ $5"}})
     for needle, expect in (("(a.b)", 1), (".*", 0), ("[x]+", 1), ("$5", 1), ("a.b", 1), ("a?b", 0), ("\\", 0), ("MESSAGE 1", 1)):
         assert outbox(client, q=needle)["total"] == expect, needle
@@ -286,7 +330,7 @@ def test_outbox_constant_query_count_for_1000_notifications_100_students(client,
     calls.clear()
     sid = db.get_db().students.find_one()["_id"]
     client.get(f"/admin/students/{sid}")
-    assert len(calls) <= 20                                                                  # constant: does not grow with the notification count
+    assert len(calls) <= 20  # constant: does not grow with the notification count
 
 
 def test_html_shows_rows_and_status_cues_and_nav(client):
@@ -302,7 +346,9 @@ def test_html_shows_rows_and_status_cues_and_nav(client):
 
 # ---------- auth ----------
 def test_auth_cases(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         sid = str(ObjectId())
         for path in ("/admin/outbox", f"/admin/students/{sid}"):

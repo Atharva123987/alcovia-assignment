@@ -10,17 +10,19 @@ Condition language (plain JSON, no code is ever evaluated):
   combinators: {"all": [cond, ...]}, {"any": [cond, ...]}, {"not": cond}   (exactly one key per object)
 Rules: a condition may only reference EXISTING questions with a LOWER `order` (so no forward refs, self refs or cycles);
 for choice questions, referenced values must be among that question's option values."""
+
 import re
-from datetime import datetime
 
 from pymongo import UpdateOne
 
 from ..core import timeutil
 
 
-def get_db():                       # lazy: db.seed imports this module (avoids a circular import)
+def get_db():  # lazy: db.seed imports this module (avoids a circular import)
     from ..db import get_db as _get
+
     return _get()
+
 
 TYPES = ("single_choice", "multi_choice", "text")
 CHOICE = ("single_choice", "multi_choice")
@@ -84,7 +86,7 @@ def _check_condition(cond, by_key: dict, order: int, where: str, depth=0):
         return
     if len(cond) != 1:
         _fail(f"{where}: a combinator object has exactly one of all/any/not")
-    (k, sub), = cond.items()
+    ((k, sub),) = cond.items()
     if k in ("all", "any"):
         if not isinstance(sub, list) or not sub:
             _fail(f"{where}: {k} needs a non-empty list")
@@ -148,7 +150,8 @@ def validate_tree(nodes: list[dict]) -> None:
             _fail(f"duplicate key {n['key']!r}")
         if n["order"] in orders:
             _fail(f"duplicate order {n['order']} (question {n['key']!r})")
-        keys.add(n["key"]); orders.add(n["order"])
+        keys.add(n["key"])
+        orders.add(n["order"])
     by_key = {n["key"]: n for n in nodes}
     deps = {}
     for n in nodes:
@@ -158,7 +161,8 @@ def validate_tree(nodes: list[dict]) -> None:
                 _check_condition(n[f], by_key, n["order"], f"question {n['key']!r} {f}")
                 deps[n["key"]] |= {q for q, _ in condition_refs(n[f])}
     state = {}
-    def visit(k, path):                                # defence in depth: the order rule already rules cycles out
+
+    def visit(k, path):  # defence in depth: the order rule already rules cycles out
         if state.get(k) == 1:
             _fail("cycle: " + " -> ".join(path + [k]))
         if state.get(k) == 2:
@@ -167,6 +171,7 @@ def validate_tree(nodes: list[dict]) -> None:
         for d in deps[k]:
             visit(d, path + [k])
         state[k] = 2
+
     for k in deps:
         visit(k, [])
 
@@ -185,7 +190,7 @@ def upsert_node(doc: dict) -> dict:
     """Create or edit a question by key. Validates the WHOLE resulting tree (so changing an order/option cannot break a
     dependent question). Answers are never touched: they are keyed by question key in `answers`."""
     _check_shape(doc)
-    clean = {k: doc[k] for k in ("key", "text", "type", "order") }
+    clean = {k: doc[k] for k in ("key", "text", "type", "order")}
     clean["options"] = doc.get("options") or []
     clean["show_if"] = doc.get("show_if")
     clean["exclude_if"] = doc.get("exclude_if")
@@ -224,8 +229,7 @@ def move_node(key: str, direction: str) -> bool:
     swapped[i]["order"], swapped[j]["order"] = b["order"], a["order"]
     validate_tree(swapped)
     col, t = get_db().question_nodes, timeutil.now()
-    col.bulk_write([UpdateOne({"key": a["key"]}, {"$set": {"order": b["order"], "updated_at": t}}),
-                    UpdateOne({"key": b["key"]}, {"$set": {"order": a["order"], "updated_at": t}})], ordered=True)
+    col.bulk_write([UpdateOne({"key": a["key"]}, {"$set": {"order": b["order"], "updated_at": t}}), UpdateOne({"key": b["key"]}, {"$set": {"order": a["order"], "updated_at": t}})], ordered=True)
     return True
 
 
@@ -235,31 +239,66 @@ def answered_count(key: str) -> int:
 
 
 def _o(*pairs):
-    return [{"value": v, "label": l} for v, l in pairs]
+    return [{"value": v, "label": label} for v, label in pairs]
 
 
 YES_NO = _o(("yes", "Yes"), ("no", "No"))
 SEED_QUESTIONS = [
-    {"key": "grade", "text": "Which grade is the student in?", "type": "single_choice", "order": 10,
-     "options": _o(("8", "Grade 8"), ("9", "Grade 9"), ("10", "Grade 10"), ("11", "Grade 11"), ("12", "Grade 12"))},
+    {
+        "key": "grade",
+        "text": "Which grade is the student in?",
+        "type": "single_choice",
+        "order": 10,
+        "options": _o(("8", "Grade 8"), ("9", "Grade 9"), ("10", "Grade 10"), ("11", "Grade 11"), ("12", "Grade 12")),
+    },
     {"key": "exam_prep", "text": "Are you preparing for a competitive exam?", "type": "single_choice", "order": 20, "options": YES_NO},
-    {"key": "exam_which", "text": "Which exam are you preparing for?", "type": "single_choice", "order": 30,
-     "options": _o(("jee", "JEE"), ("neet", "NEET"), ("clat", "CLAT"), ("sat", "SAT"), ("other", "Other")),
-     "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "yes"}]}},
-    {"key": "exam_hours", "text": "How many hours a week do you study for it?", "type": "single_choice", "order": 40,
-     "options": _o(("lt5", "Less than 5"), ("5_10", "5 to 10"), ("10_20", "10 to 20"), ("gt20", "More than 20")),
-     "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "yes"}]}},
-    {"key": "study_goal", "text": "What do you most want from studying right now?", "type": "single_choice", "order": 50,
-     "options": _o(("grades", "Improve my grades"), ("skills", "Learn new skills"), ("project", "Build a project")),
-     "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "no"}]}},
-    {"key": "interests", "text": "Which areas interest you?", "type": "multi_choice", "order": 60,
-     "options": _o(("coding", "Coding"), ("design", "Design"), ("business", "Business"), ("science", "Science"), ("writing", "Writing"))},
+    {
+        "key": "exam_which",
+        "text": "Which exam are you preparing for?",
+        "type": "single_choice",
+        "order": 30,
+        "options": _o(("jee", "JEE"), ("neet", "NEET"), ("clat", "CLAT"), ("sat", "SAT"), ("other", "Other")),
+        "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "yes"}]},
+    },
+    {
+        "key": "exam_hours",
+        "text": "How many hours a week do you study for it?",
+        "type": "single_choice",
+        "order": 40,
+        "options": _o(("lt5", "Less than 5"), ("5_10", "5 to 10"), ("10_20", "10 to 20"), ("gt20", "More than 20")),
+        "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "yes"}]},
+    },
+    {
+        "key": "study_goal",
+        "text": "What do you most want from studying right now?",
+        "type": "single_choice",
+        "order": 50,
+        "options": _o(("grades", "Improve my grades"), ("skills", "Learn new skills"), ("project", "Build a project")),
+        "show_if": {"all": [{"q": "exam_prep", "op": "eq", "value": "no"}]},
+    },
+    {
+        "key": "interests",
+        "text": "Which areas interest you?",
+        "type": "multi_choice",
+        "order": 60,
+        "options": _o(("coding", "Coding"), ("design", "Design"), ("business", "Business"), ("science", "Science"), ("writing", "Writing")),
+    },
     {"key": "business_idea", "text": "Do you have a business idea you want to launch?", "type": "single_choice", "order": 70, "options": YES_NO},
-    {"key": "business_stage", "text": "How far along is the idea?", "type": "single_choice", "order": 80,
-     "options": _o(("idea", "Just an idea"), ("prototype", "Prototype"), ("customers", "Has customers")),
-     "show_if": {"all": [{"q": "business_idea", "op": "eq", "value": "yes"}]}},
-    {"key": "mentor_pref", "text": "What kind of mentor would help most?", "type": "single_choice", "order": 90,
-     "options": _o(("academic", "Academic"), ("career", "Career"), ("startup", "Startup"), ("none", "No mentor"))},
+    {
+        "key": "business_stage",
+        "text": "How far along is the idea?",
+        "type": "single_choice",
+        "order": 80,
+        "options": _o(("idea", "Just an idea"), ("prototype", "Prototype"), ("customers", "Has customers")),
+        "show_if": {"all": [{"q": "business_idea", "op": "eq", "value": "yes"}]},
+    },
+    {
+        "key": "mentor_pref",
+        "text": "What kind of mentor would help most?",
+        "type": "single_choice",
+        "order": 90,
+        "options": _o(("academic", "Academic"), ("career", "Career"), ("startup", "Startup"), ("none", "No mentor")),
+    },
     {"key": "anything_else", "text": "Anything else you would like us to know?", "type": "text", "order": 100},
 ]
 

@@ -37,7 +37,7 @@ def test_update_is_visible_to_next_get_settings_call_without_cache(client):
     r = put(client, {"reminder_interval_hours": 1})
     assert r.status_code == 200 and r.json()["reminder_interval_hours"] == 1
     assert S.get_settings()["reminder_interval_hours"] == 1
-    db.get_db().settings.update_one({"_id": "config"}, {"$set": {"reminder_interval_hours": 2}})   # out-of-band edit is seen too
+    db.get_db().settings.update_one({"_id": "config"}, {"$set": {"reminder_interval_hours": 2}})  # out-of-band edit is seen too
     assert S.get_settings()["reminder_interval_hours"] == 2
     assert client.get("/admin/settings", headers=H).json()["reminder_interval_hours"] == 2
 
@@ -50,28 +50,64 @@ def test_post_works_like_put_and_partial_update_keeps_other_keys(client):
 
 
 def test_survives_restart(test_uri, monkeypatch):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
     with TestClient(app) as c:
         put(c, {"link_ttl_hours": 12, "apk_url": "https://x.test/a.apk"})
-    with TestClient(app) as c:        # a fresh boot re-runs the seed
+    with TestClient(app) as c:  # a fresh boot re-runs the seed
         s = c.get("/admin/settings", headers=H).json()
     assert s["link_ttl_hours"] == 12 and s["apk_url"] == "https://x.test/a.apk"
 
 
-@pytest.mark.parametrize("body", [
-    {"reminder_interval_hours": 0}, {"reminder_interval_hours": -1}, {"reminder_interval_hours": "abc"}, {"reminder_interval_hours": "4"},
-    {"reminder_interval_hours": True}, {"reminder_interval_hours": None}, {"reminder_interval_hours": 10**9}, {"reminder_interval_hours": 169},
-    {"reminder_interval_hours": [4]},
-    {"max_reminders": 0}, {"max_reminders": -3}, {"max_reminders": 2.5}, {"max_reminders": True}, {"max_reminders": 10**30}, {"max_reminders": "six"},
-    {"quiet_start": "25:00"}, {"quiet_start": "8pm"}, {"quiet_start": "8:00"}, {"quiet_end": "08:60"}, {"quiet_end": ""}, {"quiet_end": 8}, {"quiet_end": None},
-    {"quiet_start": "20:00", "quiet_end": "20:00"}, {"quiet_start": "08:00"},                  # second: equals existing quiet_end
-    {"inactivity_days": 0}, {"inactivity_days": 1.5}, {"inactivity_days": False}, {"inactivity_days": 366},
-    {"stuck_threshold_hours": 0}, {"stuck_threshold_hours": -5}, {"stuck_threshold_hours": 10**6},
-    {"link_ttl_hours": 0}, {"link_ttl_hours": 721},
-    {"escalation_after": 3}, {"escalation_after": 6, "max_reminders": 6}, {"quiet_start_hour": 20},   # removed keys
-    {"apk_url": "ftp://x"}, {"apk_url": "not a url"}, {"apk_url": 5}, {"apk_url": "javascript:alert(1)"},
-    {"nope": 1}, {"clock_offset_ms": 5}, {"_id": "x"}, {},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"reminder_interval_hours": 0},
+        {"reminder_interval_hours": -1},
+        {"reminder_interval_hours": "abc"},
+        {"reminder_interval_hours": "4"},
+        {"reminder_interval_hours": True},
+        {"reminder_interval_hours": None},
+        {"reminder_interval_hours": 10**9},
+        {"reminder_interval_hours": 169},
+        {"reminder_interval_hours": [4]},
+        {"max_reminders": 0},
+        {"max_reminders": -3},
+        {"max_reminders": 2.5},
+        {"max_reminders": True},
+        {"max_reminders": 10**30},
+        {"max_reminders": "six"},
+        {"quiet_start": "25:00"},
+        {"quiet_start": "8pm"},
+        {"quiet_start": "8:00"},
+        {"quiet_end": "08:60"},
+        {"quiet_end": ""},
+        {"quiet_end": 8},
+        {"quiet_end": None},
+        {"quiet_start": "20:00", "quiet_end": "20:00"},
+        {"quiet_start": "08:00"},  # second: equals existing quiet_end
+        {"inactivity_days": 0},
+        {"inactivity_days": 1.5},
+        {"inactivity_days": False},
+        {"inactivity_days": 366},
+        {"stuck_threshold_hours": 0},
+        {"stuck_threshold_hours": -5},
+        {"stuck_threshold_hours": 10**6},
+        {"link_ttl_hours": 0},
+        {"link_ttl_hours": 721},
+        {"escalation_after": 3},
+        {"escalation_after": 6, "max_reminders": 6},
+        {"quiet_start_hour": 20},  # removed keys
+        {"apk_url": "ftp://x"},
+        {"apk_url": "not a url"},
+        {"apk_url": 5},
+        {"apk_url": "javascript:alert(1)"},
+        {"nope": 1},
+        {"clock_offset_ms": 5},
+        {"_id": "x"},
+        {},
+    ],
+)
 def test_invalid_values_422_and_nothing_changes(client, body):
     before = raw()
     r = put(client, body)
@@ -90,7 +126,7 @@ def test_partial_with_one_valid_one_invalid_writes_nothing(client):
 
 def test_nan_and_infinity_in_raw_json_body_rejected(client):
     for tok in ("NaN", "Infinity", "-Infinity"):
-        r = client.put("/admin/settings", content='{"reminder_interval_hours": %s}' % tok, headers={**H, "content-type": "application/json"})
+        r = client.put("/admin/settings", content=f'{{"reminder_interval_hours": {tok}}}', headers={**H, "content-type": "application/json"})
         assert r.status_code == 422, tok
     assert S.get_settings()["reminder_interval_hours"] == 4
 
@@ -114,7 +150,7 @@ def test_max_reminders_can_be_changed_freely(client):
 def test_old_doc_with_escalation_after_is_ignored_on_read_and_dropped_by_seed(database):
     seed(database)
     database.settings.update_one({"_id": "config"}, {"$set": {"escalation_after": 4, "quiet_start_hour": 21, "max_reminders": 5}})
-    assert "escalation_after" not in S.get_settings() and S.get_settings()["max_reminders"] == 5     # harmless before the seed runs
+    assert "escalation_after" not in S.get_settings() and S.get_settings()["max_reminders"] == 5  # harmless before the seed runs
     seed(database)
     d = database.settings.find_one({"_id": "config"})
     assert "escalation_after" not in d and "quiet_start_hour" not in d and d["max_reminders"] == 5
@@ -143,6 +179,7 @@ def test_requires_admin_auth(client):
 def test_link_ttl_setting_drives_new_links(client):
     from app.services.enrollment import enroll_student
     from app.services.links import issue_link
+
     put(client, {"link_ttl_hours": 5})
     sid = enroll_student("trial", "trial:s1", {"name": "M", "phone": "+919811112345", "email": ""}, {"name": "R", "phone": ""}).student["_id"]
     l = db.get_db().onboarding_links
@@ -157,14 +194,14 @@ def test_seed_adds_missing_keys_without_overwriting_edits(database):
     database.settings.update_one({"_id": "config"}, {"$set": {"reminder_interval_hours": 9, "quiet_start": "22:15"}, "$unset": {"inactivity_days": "", "apk_url": ""}})
     seed(database)
     d = database.settings.find_one({"_id": "config"})
-    assert d["reminder_interval_hours"] == 9 and d["quiet_start"] == "22:15"          # edits kept
-    assert d["inactivity_days"] == S.DEFAULTS["inactivity_days"] and d["apk_url"] == S.DEFAULTS["apk_url"]   # missing keys merged
+    assert d["reminder_interval_hours"] == 9 and d["quiet_start"] == "22:15"  # edits kept
+    assert d["inactivity_days"] == S.DEFAULTS["inactivity_days"] and d["apk_url"] == S.DEFAULTS["apk_url"]  # missing keys merged
     assert database.settings.count_documents({"_id": "config"}) == 1
 
 
 def test_seed_merges_a_new_default_key_into_a_legacy_doc(database):
     database.settings.delete_many({})
-    database.settings.insert_one({"_id": "config", "reminder_interval_hours": 7, "clock_offset_ms": 12345})   # old-shape doc
+    database.settings.insert_one({"_id": "config", "reminder_interval_hours": 7, "clock_offset_ms": 12345})  # old-shape doc
     seed(database)
     d = database.settings.find_one({"_id": "config"})
     assert d["reminder_interval_hours"] == 7 and d["clock_offset_ms"] == 12345 and d["quiet_start"] == "20:00" and d["max_reminders"] == 6
@@ -172,7 +209,7 @@ def test_seed_merges_a_new_default_key_into_a_legacy_doc(database):
 
 def test_get_settings_falls_back_to_defaults_for_missing_or_corrupt_values(database):
     database.settings.delete_many({})
-    assert S.get_settings() == S.DEFAULTS                                        # no doc at all
+    assert S.get_settings() == S.DEFAULTS  # no doc at all
     database.settings.insert_one({"_id": "config", "max_reminders": "lots", "quiet_start": "99:99", "reminder_interval_hours": 3})
     s = S.get_settings()
     assert s["max_reminders"] == 6 and s["quiet_start"] == "20:00" and s["reminder_interval_hours"] == 3

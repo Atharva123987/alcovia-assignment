@@ -1,5 +1,6 @@
 """Admin per-student actions: pause / resume automation, resend the current step. HTML forms redirect back to the student
 page with a flash code; JSON twins return the result. Both need admin auth (cookie for pages, header for the API)."""
+
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -42,7 +43,7 @@ async def _page_action(request: Request, student_id: str, fn, with_token=False):
     if with_token:
         args.append((await read_form(request)).get("click_token") or None)
         if args[0] is None:
-            args[0] = "missing"                          # a form without a token is not a rendered page: refuse below
+            args[0] = "missing"  # a form without a token is not a rendered page: refuse below
             return RedirectResponse(f"/admin/students/{student_id}?flash=error", status_code=303)
     try:
         result, err = await run_in_threadpool(_run, fn, sid, *args)
@@ -76,7 +77,7 @@ async def _api_action(student_id: str, fn, *args):
     try:
         result, err = await run_in_threadpool(_run, fn, sid, *args)
     except LookupError:
-        raise HTTPException(404, "Unknown student")
+        raise HTTPException(404, "Unknown student") from None
     if err:
         raise HTTPException(422, err)
     return result

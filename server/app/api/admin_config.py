@@ -1,6 +1,7 @@
 """Admin HTML pages: settings editor (/admin/config), message-template editor (/admin/templates) and demo tools (/admin/demo).
 The JSON settings API stays at /admin/settings (header auth, unchanged); the HTML form lives at /admin/config so the two
 never collide. All validation lives in services (settings.update_settings, templates.validate_body); routes only translate."""
+
 import re
 import secrets
 
@@ -11,7 +12,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..core import timeutil
 from ..core.security import require_admin_page
-from ..services import app_events, engagement, payments, study_nudge, settings as settings_svc, templates as tpl
+from ..services import app_events, engagement, payments, study_nudge
+from ..services import settings as settings_svc
+from ..services import templates as tpl
 from ..workers import worker
 from . import admin_history  # noqa: F401  (registers the `ist` Jinja filter)
 from .admin_auth import templates
@@ -49,8 +52,7 @@ def _parse(key: str, raw: str):
 
 
 def _settings_page(request, values, errors, saved=False, status=200):
-    return templates.TemplateResponse(request, "settings.html", {"info": SETTING_INFO, "defaults": settings_svc.DEFAULTS, "v": values, "errors": errors, "saved": saved},
-                                      status_code=status)
+    return templates.TemplateResponse(request, "settings.html", {"info": SETTING_INFO, "defaults": settings_svc.DEFAULTS, "v": values, "errors": errors, "saved": saved}, status_code=status)
 
 
 @router.get("/config", response_class=HTMLResponse)
@@ -62,7 +64,7 @@ async def config_page(request: Request):
 @router.post("/config", response_class=HTMLResponse)
 async def config_save(request: Request):
     form = await read_form(request)
-    entered = {k: form.get(k, "") for k in SETTING_INFO if k in form}      # a field missing from the form keeps its stored value
+    entered = {k: form.get(k, "") for k in SETTING_INFO if k in form}  # a field missing from the form keeps its stored value
     partial = {k: _parse(k, v) for k, v in entered.items()}
     try:
         await run_in_threadpool(settings_svc.update_settings, partial)
@@ -85,8 +87,9 @@ async def templates_list(request: Request):
 
 
 def _edit_page(request, t, body, problems=(), preview=None, flash=None, status=200):
-    return templates.TemplateResponse(request, "template_edit.html", {"t": t, "body": body, "problems": list(problems), "preview": preview, "flash": flash, "max_len": tpl.MAX_BODY},
-                                      status_code=status)
+    return templates.TemplateResponse(
+        request, "template_edit.html", {"t": t, "body": body, "problems": list(problems), "preview": preview, "flash": flash, "max_len": tpl.MAX_BODY}, status_code=status
+    )
 
 
 @router.get("/templates/{key}", response_class=HTMLResponse)
@@ -94,8 +97,7 @@ async def template_page(request: Request, key: str):
     t = await run_in_threadpool(tpl.get_template, key)
     if t is None:
         return _not_found(request)
-    flash = {"saved": "Saved. The NEXT message of this kind uses the new text; messages already sent are unchanged.",
-             "reset": "Reset to the default text."}.get(request.query_params.get("flash"))
+    flash = {"saved": "Saved. The NEXT message of this kind uses the new text; messages already sent are unchanged.", "reset": "Reset to the default text."}.get(request.query_params.get("flash"))
     return _edit_page(request, t, t["body"], flash=flash)
 
 
@@ -110,7 +112,7 @@ async def template_action(request: Request, key: str):
         await run_in_threadpool(tpl.reset_template, key)
         return RedirectResponse(f"/admin/templates/{key}?flash=reset", status_code=303)
     problems = tpl.validate_body(key, body)
-    if action == "preview":                                    # never saves
+    if action == "preview":  # never saves
         return _edit_page(request, t, body, problems, preview=None if problems else tpl.preview(body))
     if problems:
         return _edit_page(request, t, body, problems, status=400)
@@ -121,11 +123,21 @@ async def template_action(request: Request, key: str):
 # ---------- demo tools ----------
 def _demo(request, message=None, ok=True, student_id=None, status=200, form=None):
     now = timeutil.now()
-    return templates.TemplateResponse(request, "demo.html", {
-        "now_ist": timeutil.fmt_ist(now), "real_ist": timeutil.fmt_ist(timeutil.real_now()), "offset_ms": timeutil.get_offset_ms(),
-        "message": message, "ok": ok, "student_id": student_id, "payment_id": f"pay_{secrets.token_hex(7)}",
-        "f": form or {"parent_name": "Demo Parent", "parent_phone": "+919811112345", "parent_email": "demo.parent@example.com", "student_name": "Demo Student", "student_phone": ""}},
-        status_code=status)
+    return templates.TemplateResponse(
+        request,
+        "demo.html",
+        {
+            "now_ist": timeutil.fmt_ist(now),
+            "real_ist": timeutil.fmt_ist(timeutil.real_now()),
+            "offset_ms": timeutil.get_offset_ms(),
+            "message": message,
+            "ok": ok,
+            "student_id": student_id,
+            "payment_id": f"pay_{secrets.token_hex(7)}",
+            "f": form or {"parent_name": "Demo Parent", "parent_phone": "+919811112345", "parent_email": "demo.parent@example.com", "student_name": "Demo Student", "student_phone": ""},
+        },
+        status_code=status,
+    )
 
 
 @router.get("/demo", response_class=HTMLResponse)

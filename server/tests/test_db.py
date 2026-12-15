@@ -10,16 +10,19 @@ def test_all_collections_get_expected_indexes(database):
         assert [(k, d) for k, d in keys] in existing, (coll, keys)
 
 
-@pytest.mark.parametrize("coll,doc", [
-    ("trigger_events", {"event_key": "pay_1"}),
-    ("jobs", {"dedupe_key": "send_link:1"}),
-    ("notifications", {"idempotency_key": "k1"}),
-    ("onboarding_links", {"token_hash": "h1"}),
-    ("templates", {"key": "custom_x"}),
-    ("question_nodes", {"key": "q1"}),
-    ("answers", {"student_id": "s1", "question_key": "q1"}),
-    ("cros", {"code": "cro_1"}),  # seeded already -> duplicate
-])
+@pytest.mark.parametrize(
+    "coll,doc",
+    [
+        ("trigger_events", {"event_key": "pay_1"}),
+        ("jobs", {"dedupe_key": "send_link:1"}),
+        ("notifications", {"idempotency_key": "k1"}),
+        ("onboarding_links", {"token_hash": "h1"}),
+        ("templates", {"key": "custom_x"}),
+        ("question_nodes", {"key": "q1"}),
+        ("answers", {"student_id": "s1", "question_key": "q1"}),
+        ("cros", {"code": "cro_1"}),  # seeded already -> duplicate
+    ],
+)
 def test_duplicate_insert_into_unique_index_is_rejected(database, coll, doc):
     if coll != "cros":
         database[coll].insert_one(dict(doc))
@@ -27,17 +30,20 @@ def test_duplicate_insert_into_unique_index_is_rejected(database, coll, doc):
         database[coll].insert_one(dict(doc))
 
 
-@pytest.mark.parametrize("coll,doc", [
-    ("trigger_events", {"event_key": "pay_1"}),
-    ("jobs", {"dedupe_key": "send_link:1"}),
-    ("notifications", {"idempotency_key": "k1"}),
-    ("onboarding_links", {"token_hash": "h1"}),
-    ("templates", {"key": "custom_x"}),
-    ("question_nodes", {"key": "q1"}),
-    ("answers", {"student_id": "s1", "question_key": "q1"}),
-    ("cros", {"code": "cro_1"}),  # seeded already -> duplicate
-])
-def test_duplicate_insert_into_unique_index_is_rejected(database, coll, doc):
+@pytest.mark.parametrize(
+    "coll,doc",
+    [
+        ("trigger_events", {"event_key": "pay_1"}),
+        ("jobs", {"dedupe_key": "send_link:1"}),
+        ("notifications", {"idempotency_key": "k1"}),
+        ("onboarding_links", {"token_hash": "h1"}),
+        ("templates", {"key": "custom_x"}),
+        ("question_nodes", {"key": "q1"}),
+        ("answers", {"student_id": "s1", "question_key": "q1"}),
+        ("cros", {"code": "cro_1"}),  # seeded already -> duplicate
+    ],
+)
+def test_duplicate_insert_into_unique_index_is_rejected_more(database, coll, doc):
     if coll != "cros":
         database[coll].insert_one(dict(doc))
     with pytest.raises(DuplicateKeyError):
@@ -70,7 +76,8 @@ def test_restart_does_not_duplicate_seed_and_keeps_data_and_edits(test_uri):
 
 
 def test_concurrent_style_double_seed_is_safe(database):
-    appdb.seed(database); appdb.seed(database)
+    appdb.seed(database)
+    appdb.seed(database)
     assert database.cros.count_documents({}) == 2
 
 
@@ -82,9 +89,10 @@ def test_unreachable_mongo_gives_clear_error():
 
 def test_obsolete_task01_jobs_key_index_is_dropped_on_startup(test_uri):
     d = appdb.init_db(test_uri)
-    d.jobs.create_index("key", unique=True)            # what a task-01-era database still has
+    d.jobs.create_index("key", unique=True)  # what a task-01-era database still has
     appdb.close()
     d = appdb.init_db(test_uri)
     assert "key_1" not in {i["name"] for i in d.jobs.list_indexes()}
-    d.jobs.insert_one({"dedupe_key": "a"}); d.jobs.insert_one({"dedupe_key": "b"})  # would collide on key:null before
+    d.jobs.insert_one({"dedupe_key": "a"})
+    d.jobs.insert_one({"dedupe_key": "b"})  # would collide on key:null before
     appdb.close()

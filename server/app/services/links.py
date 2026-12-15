@@ -7,6 +7,7 @@
 - resolve_link() maps a token to exactly one student, or to a single generic "invalid" outcome that does not
   reveal whether the token was unknown, expired or replaced.
 """
+
 import hashlib
 import hmac
 import re
@@ -34,7 +35,7 @@ def hash_token(token: str) -> str:
 
 @dataclass
 class IssuedLink:
-    token: str          # plaintext: handle with care, never store or log
+    token: str  # plaintext: handle with care, never store or log
     url: str
     expires_at: datetime
 
@@ -47,16 +48,14 @@ def issue_link(student_id: ObjectId) -> IssuedLink:
     t = timeutil.now().replace(microsecond=timeutil.now().microsecond // 1000 * 1000)  # Mongo keeps ms
     token, link_id = secrets.token_urlsafe(32), ObjectId()
     expires_at = t + timedelta(hours=ttl)
-    db.onboarding_links.insert_one({"_id": link_id, "student_id": student_id, "token_hash": hash_token(token),
-                                    "created_at": t, "expires_at": expires_at, "used_at": None, "invalidated_at": None})
-    db.onboarding_links.update_many({"student_id": student_id, "_id": {"$lt": link_id}, "invalidated_at": None},
-                                    {"$set": {"invalidated_at": t}})
+    db.onboarding_links.insert_one({"_id": link_id, "student_id": student_id, "token_hash": hash_token(token), "created_at": t, "expires_at": expires_at, "used_at": None, "invalidated_at": None})
+    db.onboarding_links.update_many({"student_id": student_id, "_id": {"$lt": link_id}, "invalidated_at": None}, {"$set": {"invalidated_at": t}})
     return IssuedLink(token, f"{base_url()}/onboard/{token}", expires_at)
 
 
 @dataclass
 class LinkResult:
-    status: str                 # "valid" | "used" | "invalid"
+    status: str  # "valid" | "used" | "invalid"
     student: dict | None = None
     link: dict | None = None
 
@@ -78,7 +77,7 @@ def resolve_link(token: str | None) -> LinkResult:
     if student is None:
         return INVALID
     if link.get("used_at") is not None:
-        return LinkResult("used", student, link)         # form already submitted: thank-you, not the form
+        return LinkResult("used", student, link)  # form already submitted: thank-you, not the form
     if link["expires_at"] <= timeutil.now():
         return INVALID
     return LinkResult("valid", student, link)

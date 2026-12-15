@@ -1,5 +1,6 @@
 """Message templates: `{{placeholder}}` text stored in the `templates` collection (editable from admin
 later). Defaults live here and are seeded once; rendering falls back to them if the DB row is missing."""
+
 import re
 
 from ..core import timeutil
@@ -45,16 +46,38 @@ def render(template_key: str, variables: dict) -> str:
 COMMON = ("parent_name", "parent_phone", "parent_email", "student_name", "student_phone")
 EXTRA = {
     "link": ("link", "ttl_hours"),
-    "link_reminder_parent": ("n", "max", "link"), "link_reminder_cro": ("n", "max"), "link_escalation_cro": ("max", "stuck_for"),
-    "apk_parent": ("apk_url",), "apk_student": ("apk_url",),
-    "install_reminder_parent": ("n", "max", "apk_url"), "install_reminder_student": ("n", "max", "apk_url"), "install_reminder_cro": ("n", "max"),
+    "link_reminder_parent": ("n", "max", "link"),
+    "link_reminder_cro": ("n", "max"),
+    "link_escalation_cro": ("max", "stuck_for"),
+    "apk_parent": ("apk_url",),
+    "apk_student": ("apk_url",),
+    "install_reminder_parent": ("n", "max", "apk_url"),
+    "install_reminder_student": ("n", "max", "apk_url"),
+    "install_reminder_cro": ("n", "max"),
     "install_escalation_cro": ("max", "stuck_for"),
-    "nudge_student": ("missed_days",), "nudge_parent": ("missed_days",), "nudge_cro": ("missed_days",),
+    "nudge_student": ("missed_days",),
+    "nudge_parent": ("missed_days",),
+    "nudge_cro": ("missed_days",),
     "study_escalation_cro": ("last_log", "days_inactive", "streak_start", "stage"),
 }
-SAMPLE = {"parent_name": "Meera Sharma", "parent_phone": "+919811112345", "parent_email": "meera@example.com", "student_name": "Riya", "student_phone": "+919822223456",
-          "link": "https://app.example/onboard/SAMPLE-TOKEN", "ttl_hours": 72, "apk_url": "https://alcovia.example/app.apk", "n": 2, "max": 6,
-          "stuck_for": "1d 4h", "missed_days": 2, "last_log": "2026-12-10", "days_inactive": 3, "streak_start": "2026-12-11", "stage": "Onboarded"}
+SAMPLE = {
+    "parent_name": "Meera Sharma",
+    "parent_phone": "+919811112345",
+    "parent_email": "meera@example.com",
+    "student_name": "Riya",
+    "student_phone": "+919822223456",
+    "link": "https://app.example/onboard/SAMPLE-TOKEN",
+    "ttl_hours": 72,
+    "apk_url": "https://alcovia.example/app.apk",
+    "n": 2,
+    "max": 6,
+    "stuck_for": "1d 4h",
+    "missed_days": 2,
+    "last_log": "2026-12-10",
+    "days_inactive": 3,
+    "streak_start": "2026-12-11",
+    "stage": "Onboarded",
+}
 MAX_BODY = 1000
 PLACEHOLDER = re.compile(r"{{\s*(\w+)\s*}}")
 
@@ -97,14 +120,14 @@ def get_template(key: str) -> dict | None:
         return None
     row = get_db().templates.find_one({"key": key}) or {}
     body = row.get("body", DEFAULT_TEMPLATES[key])
-    return {"key": key, "body": body, "default": DEFAULT_TEMPLATES[key], "is_default": body == DEFAULT_TEMPLATES[key],
-            "updated_at": row.get("updated_at"), "allowed": allowed_placeholders(key)}
+    return {"key": key, "body": body, "default": DEFAULT_TEMPLATES[key], "is_default": body == DEFAULT_TEMPLATES[key], "updated_at": row.get("updated_at"), "allowed": allowed_placeholders(key)}
 
 
 def list_templates() -> list[dict]:
     rows = {r["key"]: r for r in get_db().templates.find({"key": {"$in": list(DEFAULT_TEMPLATES)}})}
-    return [{"key": k, "body": rows.get(k, {}).get("body", d), "is_default": rows.get(k, {}).get("body", d) == d, "updated_at": rows.get(k, {}).get("updated_at")}
-            for k, d in DEFAULT_TEMPLATES.items()]
+    return [
+        {"key": k, "body": rows.get(k, {}).get("body", d), "is_default": rows.get(k, {}).get("body", d) == d, "updated_at": rows.get(k, {}).get("updated_at")} for k, d in DEFAULT_TEMPLATES.items()
+    ]
 
 
 def save_template(key: str, body: str) -> dict:

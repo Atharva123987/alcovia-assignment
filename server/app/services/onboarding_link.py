@@ -13,6 +13,7 @@ we read the URL back out of an existing parent row and reuse it. Crash windows:
 The parent and CRO messages are independent: one failing to be queued never stops the others.
 No quiet-hours delay: this first message goes out immediately.
 """
+
 import re
 
 from ..core import timeutil
@@ -58,20 +59,21 @@ def send_onboarding_link(student_id) -> None:
         url = latest_sent_url(student_id) or issue_link(student_id).url
         variables = {"link": url, "ttl_hours": ttl_hours()}
         for key, channels in parent_msgs:
-            attempt(lambda key=key, channels=channels: notify(student_id, "parent", "onboarding_link", "link", key,
-                                                               channels=channels, variables=variables))
+            attempt(lambda key=key, channels=channels: notify(student_id, "parent", "onboarding_link", "link", key, channels=channels, variables=variables))
     attempt(lambda: notify(student_id, "cro", "cro_new_student", "link_cro", f"onboard-link:{student_id}:cro"))
     if errors:
         raise errors[0]
     # Marked once the messages are queued (delivery results live on the outbox rows, not here).
     db.students.update_one({"_id": student_id, "link_sent_at": {"$exists": False}}, {"$set": {"link_sent_at": timeutil.now()}})
     after = db.students.find_one({"_id": student_id})
-    if not after.get("form_reminders_sent"):       # first reminder: link_sent_at + interval (deduped, so re-runs are safe)
+    if not after.get("form_reminders_sent"):  # first reminder: link_sent_at + interval (deduped, so re-runs are safe)
         from .form_reminders import schedule_next_form_reminder
+
         schedule_next_form_reminder(student_id, base=after["link_sent_at"])
 
 
 @register(LINK_JOB)
 def _handler(job: dict):
     from bson import ObjectId
+
     send_onboarding_link(ObjectId(job["payload"]["student_id"]))

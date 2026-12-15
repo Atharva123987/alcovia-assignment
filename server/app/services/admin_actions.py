@@ -14,6 +14,7 @@ Installed/Onboarded -> nothing to resend (no fitting template). Rows carry manua
 when paused (does not unpause). Counters, escalation facts and normal reminder jobs are untouched.
 Every action is logged in `admin_actions` (student_id, action, at, detail, click_token); a resend's click token comes from
 the rendered page and is unique, so two submits of the same render send once."""
+
 import re
 import secrets
 
@@ -57,6 +58,7 @@ def log_action(student_id, action: str, detail: str, click_token: str | None = N
 
 def list_actions(student_id, limit: int = 50) -> list[dict]:
     from .history import ist
+
     rows = get_db().admin_actions.find({"student_id": student_id}).sort([("at", -1), ("_id", -1)]).limit(limit)
     return [{"action": r["action"], "detail": r.get("detail") or "", "at": r["at"].isoformat(), "at_ist": ist(r["at"]), "by": r.get("by") or "admin"} for r in rows]
 
@@ -86,10 +88,15 @@ def resume(student_id) -> dict:
         if at:
             scheduled["install"] = at
     from .history import ist
+
     detail = "resumed; next reminder: " + (", ".join(f"{k} at {ist(v)}" for k, v in scheduled.items()) or "none due")
     log_action(student_id, "resume", detail)
-    return {"changed": True, "paused": False, "scheduled": {k: v.isoformat() for k, v in scheduled.items()},
-            "message": "Resumed: " + ("next reminder " + ", ".join(f"({k}) {ist(v)}" for k, v in scheduled.items()) if scheduled else "no reminder is due")}
+    return {
+        "changed": True,
+        "paused": False,
+        "scheduled": {k: v.isoformat() for k, v in scheduled.items()},
+        "message": "Resumed: " + ("next reminder " + ", ".join(f"({k}) {ist(v)}" for k, v in scheduled.items()) if scheduled else "no reminder is due"),
+    }
 
 
 def resend_plan(student: dict) -> dict:
@@ -113,14 +120,14 @@ def resend(student_id, click_token: str | None = None) -> dict:
     if plan["step"] == "link" and not (s.get("parent_phone") or s.get("parent_email")):
         raise ActionError("This student has no parent phone or email to send to")
     db = get_db()
-    try:                                               # claim the click first: a second submit of the same page stops here
+    try:  # claim the click first: a second submit of the same page stops here
         db.admin_actions.insert_one({"student_id": student_id, "action": "resend", "detail": f"resend {plan['step']} (queuing)", "by": "admin", "at": timeutil.now(), "click_token": tok})
     except DuplicateKeyError:
         return {"changed": False, "sent": 0, "step": plan["step"], "message": "Already resent: that click was handled once. Reload the page to resend again"}
     try:
         n = _send_link(s, tok) if plan["step"] == "link" else _send_apk(s, tok)
     except Exception:
-        db.admin_actions.delete_one({"click_token": tok})   # nothing (or only idempotent keys) queued: allow a retry
+        db.admin_actions.delete_one({"click_token": tok})  # nothing (or only idempotent keys) queued: allow a retry
         raise
     db.admin_actions.update_one({"click_token": tok}, {"$set": {"detail": f"resent current step ({plan['step']}): {n} message(s) queued"}})
     return {"changed": True, "sent": n, "step": plan["step"], "message": f"Resent: {n} message(s) queued"}
@@ -128,7 +135,7 @@ def resend(student_id, click_token: str | None = None) -> dict:
 
 def _send_link(s: dict, tok: str) -> int:
     sid = s["_id"]
-    url = issue_link(sid).url                          # a NEW token: invalidates every older link
+    url = issue_link(sid).url  # a NEW token: invalidates every older link
     variables = {"link": url, "ttl_hours": ttl_hours()}
     n = 0
     for field, channels, suffix in (("parent_phone", ["sms", "whatsapp"], "phone"), ("parent_email", ["email"], "email")):
@@ -143,8 +150,16 @@ def _send_apk(s: dict, tok: str) -> int:
     variables = {"apk_url": get_settings()["apk_url"]}
     n = 0
     if s.get("parent_phone") or s.get("parent_email"):
-        notify(sid, "parent", "app_link_parent", "apk_parent", f"app-link:{sid}:manual:{tok}:parent",
-               channels=["sms", "whatsapp"] if s.get("parent_phone") else ["email"], variables=variables, extra=MANUAL)
+        notify(
+            sid,
+            "parent",
+            "app_link_parent",
+            "apk_parent",
+            f"app-link:{sid}:manual:{tok}:parent",
+            channels=["sms", "whatsapp"] if s.get("parent_phone") else ["email"],
+            variables=variables,
+            extra=MANUAL,
+        )
         n += 1
     if s.get("student_phone"):
         notify(sid, "student", "app_link_student", "apk_student", f"app-link:{sid}:manual:{tok}:student", channels=["sms", "whatsapp"], variables=variables, extra=MANUAL)

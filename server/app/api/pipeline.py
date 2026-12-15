@@ -24,8 +24,14 @@ async def pipeline_page(request: Request):
     f = data["filters"]
 
     def link(**over):
-        q = {"stage": f["stage"], "attention": "1" if f["attention"] else None, "stuck": "1" if f["stuck"] else None,
-             "q": f["q"] or None, "sort": f["sort"] if f["sort"] != "stuck" else None, "page": None} | over
+        q = {
+            "stage": f["stage"],
+            "attention": "1" if f["attention"] else None,
+            "stuck": "1" if f["stuck"] else None,
+            "q": f["q"] or None,
+            "sort": f["sort"] if f["sort"] != "stuck" else None,
+            "page": None,
+        } | over
         qs = urlencode({k: v for k, v in q.items() if v})
         return "/admin" + (f"?{qs}" if qs else "")
 

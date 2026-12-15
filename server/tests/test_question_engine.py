@@ -40,6 +40,7 @@ def pick(overrides):
         if q["type"] == "multi_choice":
             return [q["options"][0]["value"]]
         return q["options"][0]["value"]
+
     return f
 
 
@@ -84,42 +85,54 @@ def test_editing_an_earlier_answer_ignores_dependants_without_deleting_and_flip_
 
 def chain_nodes():
     mk = lambda k, o, **kw: {"key": k, "text": k, "type": "single_choice", "order": o, "active": True, "options": Q.YES_NO, **kw}
-    return [mk("a", 1), mk("b", 2, show_if={"q": "a", "op": "eq", "value": "yes"}), mk("c", 3, show_if={"q": "b", "op": "eq", "value": "yes"}),
-            mk("d", 4, show_if={"q": "c", "op": "answered"}), mk("e", 5)]
+    return [
+        mk("a", 1),
+        mk("b", 2, show_if={"q": "a", "op": "eq", "value": "yes"}),
+        mk("c", 3, show_if={"q": "b", "op": "eq", "value": "yes"}),
+        mk("d", 4, show_if={"q": "c", "op": "answered"}),
+        mk("e", 5),
+    ]
 
 
 def test_transitive_chain_collapses():
     n = chain_nodes()
     full = {"a": "yes", "b": "yes", "c": "yes", "d": "no", "e": "no"}
     assert E.next_question_from(n, full)["done"] and E.next_question_from(n, full)["answered_count"] == 5
-    r = E.next_question_from(n, full | {"a": "no"})                    # b, c, d all become ineffective
+    r = E.next_question_from(n, full | {"a": "no"})  # b, c, d all become ineffective
     assert set(r["effective"]) == {"a", "e"} and r["ignored"] == ["b", "c", "d"] and r["done"]
-    r = E.next_question_from(n, full | {"b": "no"})                    # c and d drop, a/b/e stay
+    r = E.next_question_from(n, full | {"b": "no"})  # c and d drop, a/b/e stay
     assert set(r["effective"]) == {"a", "b", "e"}
 
 
 def test_multi_choice_membership_and_overlap_semantics():
-    n = [{"key": "m", "text": "m", "type": "multi_choice", "order": 1, "active": True, "options": Q._o(("x", "X"), ("y", "Y"), ("z", "Z"))},
-         {"key": "has_x", "text": "t", "type": "text", "order": 2, "active": True, "show_if": {"q": "m", "op": "eq", "value": "x"}},
-         {"key": "no_x", "text": "t", "type": "text", "order": 3, "active": True, "show_if": {"q": "m", "op": "ne", "value": "x"}},
-         {"key": "yz", "text": "t", "type": "text", "order": 4, "active": True, "show_if": {"q": "m", "op": "in", "value": ["y", "z"]}},
-         {"key": "none_yz", "text": "t", "type": "text", "order": 5, "active": True, "show_if": {"q": "m", "op": "not_in", "value": ["y", "z"]}}]
+    n = [
+        {"key": "m", "text": "m", "type": "multi_choice", "order": 1, "active": True, "options": Q._o(("x", "X"), ("y", "Y"), ("z", "Z"))},
+        {"key": "has_x", "text": "t", "type": "text", "order": 2, "active": True, "show_if": {"q": "m", "op": "eq", "value": "x"}},
+        {"key": "no_x", "text": "t", "type": "text", "order": 3, "active": True, "show_if": {"q": "m", "op": "ne", "value": "x"}},
+        {"key": "yz", "text": "t", "type": "text", "order": 4, "active": True, "show_if": {"q": "m", "op": "in", "value": ["y", "z"]}},
+        {"key": "none_yz", "text": "t", "type": "text", "order": 5, "active": True, "show_if": {"q": "m", "op": "not_in", "value": ["y", "z"]}},
+    ]
+
     def eligible(v):
         return E.analyse(n, {"m": v})["eligible"] - {"m"}
+
     assert eligible(["x"]) == {"has_x", "none_yz"}
     assert eligible(["x", "y"]) == {"has_x", "yz"}
     assert eligible(["z"]) == {"no_x", "yz"}
-    assert E.analyse(n, {})["eligible"] == {"m"}                        # unanswered: eq/ne/in/not_in are all false
+    assert E.analyse(n, {})["eligible"] == {"m"}  # unanswered: eq/ne/in/not_in are all false
 
 
 def test_all_any_not_and_exclude_if():
     n = chain_nodes()
-    n[4] = dict(n[4], show_if={"any": [{"q": "a", "op": "eq", "value": "yes"}, {"not": {"q": "b", "op": "answered"}}]},
-                exclude_if={"all": [{"q": "a", "op": "eq", "value": "yes"}, {"q": "b", "op": "eq", "value": "no"}]})
+    n[4] = dict(
+        n[4],
+        show_if={"any": [{"q": "a", "op": "eq", "value": "yes"}, {"not": {"q": "b", "op": "answered"}}]},
+        exclude_if={"all": [{"q": "a", "op": "eq", "value": "yes"}, {"q": "b", "op": "eq", "value": "no"}]},
+    )
     assert "e" in E.analyse(n, {"a": "yes", "b": "yes"})["eligible"]
-    assert "e" not in E.analyse(n, {"a": "yes", "b": "no"})["eligible"]       # excluded
-    assert "e" in E.analyse(n, {"a": "no"})["eligible"]                        # b unanswered -> not(answered)
-    assert "e" in E.analyse(n, {})["eligible"]                                 # nothing answered: not(b answered) is true
+    assert "e" not in E.analyse(n, {"a": "yes", "b": "no"})["eligible"]  # excluded
+    assert "e" in E.analyse(n, {"a": "no"})["eligible"]  # b unanswered -> not(answered)
+    assert "e" in E.analyse(n, {})["eligible"]  # nothing answered: not(b answered) is true
     assert "e" not in E.analyse(n, {"a": "yes", "b": "no"})["eligible"]
 
 
@@ -133,28 +146,61 @@ def test_inactive_question_is_skipped_and_its_answer_ignored():
     n = copy.deepcopy(SEED)
     next(x for x in n if x["key"] == "exam_prep")["active"] = False
     r = E.next_question_from(n, {"grade": "9", "exam_prep": "yes"})
-    assert r["question"]["key"] == "interests" and "exam_prep" in r["ignored"]       # exam_prep unanswered -> dependants not eligible
+    assert r["question"]["key"] == "interests" and "exam_prep" in r["ignored"]  # exam_prep unanswered -> dependants not eligible
     assert "study_goal" not in E.analyse(n, {})["eligible"]
 
 
-@pytest.mark.parametrize("cond", [{"q": "ghost", "op": "eq", "value": "x"}, {"q": "grade", "op": "weird", "value": "9"}, {"nope": 1}, "str", [],
-                                  {"all": []}, {"q": "grade", "op": "eq", "value": 5}, {"q": "grade", "op": "in", "value": "9"}, {"q": "grade"}])
+@pytest.mark.parametrize(
+    "cond",
+    [
+        {"q": "ghost", "op": "eq", "value": "x"},
+        {"q": "grade", "op": "weird", "value": "9"},
+        {"nope": 1},
+        "str",
+        [],
+        {"all": []},
+        {"q": "grade", "op": "eq", "value": 5},
+        {"q": "grade", "op": "in", "value": "9"},
+        {"q": "grade"},
+    ],
+)
 def test_malformed_stored_conditions_fail_closed_and_are_logged(cond, caplog):
     n = copy.deepcopy(SEED)
     n.append({"key": "bad", "text": "bad", "type": "text", "order": 999, "active": True, "show_if": cond})
     n.append({"key": "bad2", "text": "bad2", "type": "text", "order": 1000, "active": True, "exclude_if": cond})
     with caplog.at_level(logging.WARNING, logger="alcovia.questions"):
-        _, answers = walk(pick({"exam_prep": "no"}), n)                  # must terminate and never crash
+        _, answers = walk(pick({"exam_prep": "no"}), n)  # must terminate and never crash
     assert "bad" not in answers and "bad2" not in answers and "malformed condition" in caplog.text
 
 
 def test_validate_value_per_type():
-    single = SEED[0]; multi = SEED[5]; text = SEED[9]
+    single = SEED[0]
+    multi = SEED[5]
+    text = SEED[9]
     assert E.validate_value(single, "9") == "9" and E.validate_value(multi, ["coding", "design"]) == ["coding", "design"]
     assert E.validate_value(text, "  hi  ") == "hi" and E.validate_value(text, "x" * 1000) == "x" * 1000
-    for node, bad in [(single, "99"), (single, ["9"]), (single, 9), (single, None), (single, True), (single, ""),
-                      (multi, []), (multi, "coding"), (multi, ["coding", "coding"]), (multi, ["nope"]), (multi, [1]), (multi, None),
-                      (text, ""), (text, "   "), (text, "x" * 1001), (text, 5), (text, True), (text, None), (text, float("nan")), (text, ["a"])]:
+    for node, bad in [
+        (single, "99"),
+        (single, ["9"]),
+        (single, 9),
+        (single, None),
+        (single, True),
+        (single, ""),
+        (multi, []),
+        (multi, "coding"),
+        (multi, ["coding", "coding"]),
+        (multi, ["nope"]),
+        (multi, [1]),
+        (multi, None),
+        (text, ""),
+        (text, "   "),
+        (text, "x" * 1001),
+        (text, 5),
+        (text, True),
+        (text, None),
+        (text, float("nan")),
+        (text, ["a"]),
+    ]:
         with pytest.raises(E.InvalidAnswer):
             E.validate_value(node, bad)
 
@@ -185,7 +231,7 @@ def test_random_walks_terminate_and_never_break_the_branch():
                 answers[q["key"]] = rng.sample([o["value"] for o in q["options"]], rng.randint(1, 3))
             else:
                 answers[q["key"]] = rng.choice(q["options"])["value"]
-            if rng.random() < 0.25:                                    # the student goes back and changes an earlier answer
+            if rng.random() < 0.25:  # the student goes back and changes an earlier answer
                 k = rng.choice(list(answers))
                 n = by[k]
                 if n["type"] == "single_choice":
@@ -240,11 +286,12 @@ def test_record_answer_flow_and_next_question(database):
 
 def test_ineligible_unknown_and_inactive_rejected(database):
     sid = new_student()
-    E.record_answer(sid, "grade", "9"); E.record_answer(sid, "exam_prep", "no")
+    E.record_answer(sid, "grade", "9")
+    E.record_answer(sid, "exam_prep", "no")
     with pytest.raises(E.NotEligible):
         E.record_answer(sid, "exam_which", "jee")
     with pytest.raises(E.NotEligible):
-        E.record_answer(sid, "business_stage", "idea")                 # business_idea not answered yet
+        E.record_answer(sid, "business_stage", "idea")  # business_idea not answered yet
     with pytest.raises(E.UnknownQuestion):
         E.record_answer(sid, "ghost", "x")
     Q.upsert_node({**{k: v for k, v in db.get_db().question_nodes.find_one({"key": "mentor_pref"}).items() if k != "_id"}, "active": False})
@@ -274,7 +321,7 @@ def test_db_edit_recomputes_keeps_rows_and_flip_back_restores(database):
     assert E.progress(sid)["answered_count"] == 4
     r = E.record_answer(sid, "exam_prep", "no")
     assert r["question"]["key"] == "study_goal" and r["answered_count"] == 2 and r["ignored"] == ["exam_hours", "exam_which"]
-    assert set(stored(sid)) == {"grade", "exam_prep", "exam_which", "exam_hours"}          # rows kept
+    assert set(stored(sid)) == {"grade", "exam_prep", "exam_which", "exam_hours"}  # rows kept
     r = E.record_answer(sid, "exam_prep", "yes")
     assert r["answered_count"] == 4 and r["ignored"] == [] and r["question"]["key"] == "interests"
 
@@ -294,11 +341,12 @@ def test_completion_sets_onboarded_once_and_is_monotonic(database):
     finish(sid)
     t = onboarded(sid)
     assert t is not None and E.next_question(sid) is None and E.progress(sid)["onboarded"]
-    E.next_question(sid); E.record_answer(sid, "grade", "12")                              # re-answers do not move it
+    E.next_question(sid)
+    E.record_answer(sid, "grade", "12")  # re-answers do not move it
     assert onboarded(sid) == t
-    Q.upsert_node({"key": "late", "text": "Added later?", "type": "text", "order": 999})   # admin adds a question afterwards
-    assert E.next_question(sid)["key"] == "late" and onboarded(sid) == t                  # reopened, but still onboarded
-    E.record_answer(sid, "exam_prep", "yes")                                               # flip: new exam questions eligible
+    Q.upsert_node({"key": "late", "text": "Added later?", "type": "text", "order": 999})  # admin adds a question afterwards
+    assert E.next_question(sid)["key"] == "late" and onboarded(sid) == t  # reopened, but still onboarded
+    E.record_answer(sid, "exam_prep", "yes")  # flip: new exam questions eligible
     assert onboarded(sid) == t
     assert not any(k in db.get_db().students.find_one({"_id": sid}) for k in ("stage", "onboarding_stage"))
 
@@ -317,9 +365,11 @@ def test_not_done_does_not_complete(database):
 
 def test_two_students_are_isolated(database):
     a, b = new_student(), new_student()
-    E.record_answer(a, "grade", "9"); E.record_answer(a, "exam_prep", "yes")
+    E.record_answer(a, "grade", "9")
+    E.record_answer(a, "exam_prep", "yes")
     assert E.next_question(b)["key"] == "grade" and stored(b) == {}
-    E.record_answer(b, "grade", "12"); E.record_answer(b, "exam_prep", "no")
+    E.record_answer(b, "grade", "12")
+    E.record_answer(b, "exam_prep", "no")
     assert E.next_question(a)["key"] == "exam_which" and E.next_question(b)["key"] == "study_goal"
     assert stored(a)["grade"]["value"] == "9"
 
@@ -329,7 +379,7 @@ def test_malformed_condition_in_db_does_not_crash_the_flow(database):
     sid = new_student()
     E.record_answer(sid, "grade", "9")
     r = E.record_answer(sid, "exam_prep", "yes")
-    assert r["question"]["key"] == "exam_hours"                                            # exam_which fails closed
+    assert r["question"]["key"] == "exam_hours"  # exam_which fails closed
     with pytest.raises(E.NotEligible):
         E.record_answer(sid, "exam_which", "jee")
 

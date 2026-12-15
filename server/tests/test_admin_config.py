@@ -8,16 +8,24 @@ from fastapi.testclient import TestClient
 from app import db
 from app.core import timeutil
 from app.core.timeutil import IST
+from app.db.seed import seed
 from app.main import app
 from app.services import settings as S
 from app.services import templates as T
 from app.services.enrollment import enroll_student
-from app.db.seed import seed
 from app.workers import worker
 
 HA = {"X-Admin-Password": "pw"}
-GOOD = {"reminder_interval_hours": "4", "max_reminders": "6", "quiet_start": "20:00", "quiet_end": "08:00", "link_ttl_hours": "72",
-        "inactivity_days": "1", "stuck_threshold_hours": "24", "apk_url": "https://alcovia.example/app.apk"}
+GOOD = {
+    "reminder_interval_hours": "4",
+    "max_reminders": "6",
+    "quiet_start": "20:00",
+    "quiet_end": "08:00",
+    "link_ttl_hours": "72",
+    "inactivity_days": "1",
+    "stuck_threshold_hours": "24",
+    "apk_url": "https://alcovia.example/app.apk",
+}
 
 
 @pytest.fixture()
@@ -73,20 +81,31 @@ def test_valid_save_updates_and_flashes(client):
     assert cfg(client, reminder_interval_hours="4.0").status_code == 303 and S.get_settings()["reminder_interval_hours"] == 4
 
 
-@pytest.mark.parametrize("over,needle", [
-    ({"reminder_interval_hours": "0"}, "reminder_interval_hours"), ({"reminder_interval_hours": "-3"}, "reminder_interval_hours"),
-    ({"reminder_interval_hours": "abc"}, "must be a number"), ({"max_reminders": "2.5"}, "whole number"), ({"max_reminders": "0"}, "between 1 and 20"),
-    ({"quiet_start": "25:00"}, "HH:MM"), ({"quiet_end": "8am"}, "HH:MM"), ({"quiet_start": "09:00", "quiet_end": "09:00"}, "must differ"),
-    ({"apk_url": "ftp://x"}, "http(s) URL"), ({"apk_url": "not a url"}, "http(s) URL"), ({"link_ttl_hours": "1000"}, "link_ttl_hours"), ({"inactivity_days": ""}, "inactivity_days"),
-])
+@pytest.mark.parametrize(
+    "over,needle",
+    [
+        ({"reminder_interval_hours": "0"}, "reminder_interval_hours"),
+        ({"reminder_interval_hours": "-3"}, "reminder_interval_hours"),
+        ({"reminder_interval_hours": "abc"}, "must be a number"),
+        ({"max_reminders": "2.5"}, "whole number"),
+        ({"max_reminders": "0"}, "between 1 and 20"),
+        ({"quiet_start": "25:00"}, "HH:MM"),
+        ({"quiet_end": "8am"}, "HH:MM"),
+        ({"quiet_start": "09:00", "quiet_end": "09:00"}, "must differ"),
+        ({"apk_url": "ftp://x"}, "http(s) URL"),
+        ({"apk_url": "not a url"}, "http(s) URL"),
+        ({"link_ttl_hours": "1000"}, "link_ttl_hours"),
+        ({"inactivity_days": ""}, "inactivity_days"),
+    ],
+)
 def test_invalid_values_400_inline_nothing_saved_values_kept(client, over, needle):
     before = stored()
-    bad = {"link_ttl_hours": "100", "stuck_threshold_hours": "30"} | over           # a valid change alongside an invalid one: all or nothing
+    bad = {"link_ttl_hours": "100", "stuck_threshold_hours": "30"} | over  # a valid change alongside an invalid one: all or nothing
     r = cfg(client, **bad)
     assert r.status_code == 400 and needle in r.text and 'role="alert"' in r.text
     assert stored() == before
     k = next(iter(over))
-    assert re.search(rf'name="{k}" value="{re.escape(over[k])}"', r.text)             # entered value kept
+    assert re.search(rf'name="{k}" value="{re.escape(over[k])}"', r.text)  # entered value kept
     assert 'name="stuck_threshold_hours" value="30"' in r.text
 
 
@@ -110,11 +129,13 @@ def test_interval_change_takes_effect_for_next_reminder_without_restart(client):
     drain()
     j = db.get_db().jobs.find_one({"type": "form_reminder"})
     assert timedelta(minutes=59) < j["run_at"] - db.get_db().students.find_one({"_id": sid})["link_sent_at"] <= timedelta(hours=1, seconds=2)
-    client.post("/admin/demo/clock", data={"hours": "1"}); drain(); drain()
+    client.post("/admin/demo/clock", data={"hours": "1"})
+    drain()
+    drain()
     assert db.get_db().students.find_one({"_id": sid})["form_reminders_sent"] == 1
     n2 = db.get_db().jobs.find_one({"type": "form_reminder", "payload.n": 2})
     sent = db.get_db().students.find_one({"_id": sid})["last_form_reminder_at"]
-    assert n2["run_at"] - sent <= timedelta(hours=1, seconds=5)                         # the next gap is 1h too
+    assert n2["run_at"] - sent <= timedelta(hours=1, seconds=5)  # the next gap is 1h too
 
 
 # ---------- demo tools ----------
@@ -138,7 +159,7 @@ def test_demo_clock_buttons_and_ist_display(client):
 def test_demo_payment_creates_one_student_and_double_submit_is_idempotent(client):
     page = client.get("/admin/demo").text
     pid = re.search(r'name="payment_id" value="([^"]+)"', page).group(1)
-    assert pid != re.search(r'name="payment_id" value="([^"]+)"', client.get("/admin/demo").text).group(1)       # fresh id per render
+    assert pid != re.search(r'name="payment_id" value="([^"]+)"', client.get("/admin/demo").text).group(1)  # fresh id per render
     data = {"payment_id": pid, "parent_name": "Demo Parent", "parent_phone": "+919811112345", "parent_email": "d@example.com", "student_name": "Kid", "student_phone": ""}
     r1, r2 = client.post("/admin/demo/payment", data=data), client.post("/admin/demo/payment", data=data)
     assert r1.status_code == r2.status_code == 200 and "student created" in r1.text and "already processed" in r2.text
@@ -180,11 +201,21 @@ def test_edit_page_shows_allowed_placeholders_and_default(client):
     assert client.get("/admin/templates/nope").status_code == 404
 
 
-@pytest.mark.parametrize("body,needle", [
-    ("Hi {{foo}}", "Unknown placeholder(s): {{foo}}"), ("Hi {{link}", "Unbalanced"), ("Hi {{ }}", "Unbalanced"), ("Hi }} there", "Unbalanced"), ("Hi {{a b}}", "Unbalanced"),
-    ("   ", "cannot be empty"), ("", "cannot be empty"), ("x" * 1001, "limit is 1000"), ("Hi\x00 {{link}}", "control characters"),
-    ("Hi {{apk_url}}", "Unknown placeholder"),
-])
+@pytest.mark.parametrize(
+    "body,needle",
+    [
+        ("Hi {{foo}}", "Unknown placeholder(s): {{foo}}"),
+        ("Hi {{link}", "Unbalanced"),
+        ("Hi {{ }}", "Unbalanced"),
+        ("Hi }} there", "Unbalanced"),
+        ("Hi {{a b}}", "Unbalanced"),
+        ("   ", "cannot be empty"),
+        ("", "cannot be empty"),
+        ("x" * 1001, "limit is 1000"),
+        ("Hi\x00 {{link}}", "control characters"),
+        ("Hi {{apk_url}}", "Unknown placeholder"),
+    ],
+)
 def test_invalid_template_bodies_rejected_and_not_saved(client, body, needle):
     r = edit(client, "link", body)
     assert r.status_code == 400 and needle in r.text
@@ -202,7 +233,7 @@ def test_valid_edit_changes_next_message_not_existing_rows_and_shows_ist_updated
     assert r.status_code == 303 and "flash=saved" in r.headers["location"]
     page = client.get(r.headers["location"]).text
     assert "Saved. The NEXT message" in page and "2026-12-14 10:" in page and "IST" in page and "never (seeded default)" not in page
-    assert db.get_db().notifications.find_one({"idempotency_key": f"onboard-link:{sid}:parent:phone"})["body"] == old              # sent row untouched
+    assert db.get_db().notifications.find_one({"idempotency_key": f"onboard-link:{sid}:parent:phone"})["body"] == old  # sent row untouched
     assert "NEW TEXT" not in old
     sid2 = enroll_student("trial", "trial:cfg3", {"name": "Neha", "phone": "+919811112346", "email": ""}, {"name": "Tara", "phone": ""}).student["_id"]
     drain()
@@ -223,8 +254,9 @@ def test_preview_renders_sample_data_and_does_not_save(client):
 
 def test_reset_restores_default_and_reseed_never_overwrites_edits(client):
     edit(client, "nudge_student", "custom {{student_name}}")
-    seed(db.get_db()); seed(db.get_db())
-    assert db.get_db().templates.find_one({"key": "nudge_student"})["body"] == "custom {{student_name}}"          # regression: seeds never overwrite
+    seed(db.get_db())
+    seed(db.get_db())
+    assert db.get_db().templates.find_one({"key": "nudge_student"})["body"] == "custom {{student_name}}"  # regression: seeds never overwrite
     r = client.post("/admin/templates/nudge_student", data={"action": "reset"}, follow_redirects=False)
     assert r.status_code == 303 and "flash=reset" in r.headers["location"]
     row = db.get_db().templates.find_one({"key": "nudge_student"})
@@ -244,7 +276,9 @@ def test_template_text_is_escaped_on_display(client):
 
 # ---------- auth ----------
 def test_auth(monkeypatch, test_uri):
-    monkeypatch.setenv("MONGODB_URI", test_uri); monkeypatch.setenv("ADMIN_PASSWORD", "pw"); monkeypatch.setenv("WORKER_ENABLED", "0")
+    monkeypatch.setenv("MONGODB_URI", test_uri)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    monkeypatch.setenv("WORKER_ENABLED", "0")
     with TestClient(app) as c:
         for path in ("/admin/config", "/admin/templates", "/admin/templates/link", "/admin/demo"):
             r = c.get(path, follow_redirects=False)

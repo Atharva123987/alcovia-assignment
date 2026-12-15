@@ -1,6 +1,7 @@
 """Study-log facts (collection `engagement_events`, type `study_log`): ONE row per student per IST day, enforced by a unique
 index. The SERVER picks the date from the (fast-forwardable) clock; the app cannot back-date a log.
 Also the small read helpers behind the "Engagement" block and the nudge job: last log date and the inactivity streak."""
+
 from datetime import date, datetime, timedelta
 
 from pymongo.errors import DuplicateKeyError
@@ -40,8 +41,7 @@ def last_log_dates(student_ids: list) -> dict:
     """student_id -> newest study-log IST date (YYYY-MM-DD). ONE aggregate for any number of students."""
     out = {}
     if student_ids:
-        for r in get_db().engagement_events.aggregate([{"$match": {"student_id": {"$in": student_ids}, "type": "study_log"}},
-                                                       {"$group": {"_id": "$student_id", "last": {"$max": "$date"}}}]):
+        for r in get_db().engagement_events.aggregate([{"$match": {"student_id": {"$in": student_ids}, "type": "study_log"}}, {"$group": {"_id": "$student_id", "last": {"$max": "$date"}}}]):
             out[r["_id"]] = r["last"]
     return out
 
@@ -66,5 +66,10 @@ def summary(student: dict) -> dict:
     last = last_log_dates([student["_id"]]).get(student["_id"])
     today = today_ist()
     n, start = streak(student, last, today)
-    return {"last_log": last, "logged_today": last == today, "streak_days": 0 if last == today else n, "streak_start": None if last == today else start,
-            "onboarded": bool(student.get("onboarding_completed_at"))}
+    return {
+        "last_log": last,
+        "logged_today": last == today,
+        "streak_days": 0 if last == today else n,
+        "streak_start": None if last == today else start,
+        "onboarded": bool(student.get("onboarding_completed_at")),
+    }

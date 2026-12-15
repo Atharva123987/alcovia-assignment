@@ -97,60 +97,66 @@ def test_running_the_job_twice_keeps_outbox_and_link_unchanged(client):
     after = db.get_db().notifications.count_documents({}), url_of(rows(sid)["parent:phone"]), db.get_db().students.find_one()["link_sent_at"]
     assert before == after
     assert db.get_db().onboarding_links.count_documents({}) == 1 and valid_links(sid) == 1
-    assert client.get(before[1].replace("https://app.alcovia.test", "")).status_code == 200      # the sent link still works
-    assert sum(len(r["attempt_log"]) for r in db.get_db().notifications.find()) == 3             # nothing re-sent
+    assert client.get(before[1].replace("https://app.alcovia.test", "")).status_code == 200  # the sent link still works
+    assert sum(len(r["attempt_log"]) for r in db.get_db().notifications.find()) == 3  # nothing re-sent
 
 
 # ---------- crash windows ----------
 def test_crash_after_link_issued_before_any_notify(client, monkeypatch):
     sid = enroll()
+
     def boom(*a, **k):
         raise Crash()
+
     monkeypatch.setattr(OL, "notify", boom)
     with pytest.raises(Crash):
         OL.send_onboarding_link(sid)
-    assert db.get_db().notifications.count_documents({}) == 0 and valid_links(sid) == 1       # orphan link, never sent
+    assert db.get_db().notifications.count_documents({}) == 0 and valid_links(sid) == 1  # orphan link, never sent
     monkeypatch.undo()
     OL.send_onboarding_link(sid)
     drain()
     r = rows(sid)
-    assert set(r) == {"parent:phone", "parent:email", "cro"} and valid_links(sid) == 1         # orphan replaced by the sent one
+    assert set(r) == {"parent:phone", "parent:email", "cro"} and valid_links(sid) == 1  # orphan replaced by the sent one
     assert client.get(url_of(r["parent:phone"]).replace("https://app.alcovia.test", "")).status_code == 200
 
 
 def test_crash_after_first_notify_reuses_the_same_link_and_does_not_resend(client, monkeypatch):
     sid = enroll()
     real, calls = OL.notify, []
+
     def crash_after_first(*a, **k):
-        out = real(*a, **k)
+        real(*a, **k)
         calls.append(1)
         raise Crash()
+
     monkeypatch.setattr(OL, "notify", crash_after_first)
     with pytest.raises(Crash):
         OL.send_onboarding_link(sid)
     first_url = url_of(rows(sid)["parent:phone"])
     assert set(rows(sid)) == {"parent:phone"}
     monkeypatch.undo()
-    worker.tick()                                   # the first notify delivers (job for it already queued)
+    worker.tick()  # the first notify delivers (job for it already queued)
     queue.recover_expired_leases()
     db.get_db().jobs.update_one({"type": LINK_JOB}, {"$set": {"status": "pending"}})
     drain()
     r = rows(sid)
     assert set(r) == {"parent:phone", "parent:email", "cro"}
     assert url_of(r["parent:email"]) == first_url and url_of(r["parent:phone"]) == first_url
-    assert db.get_db().onboarding_links.count_documents({}) == 1 and valid_links(sid) == 1       # NO second token
-    assert len(r["parent:phone"]["attempt_log"]) == 1                                           # SMS sent exactly once
+    assert db.get_db().onboarding_links.count_documents({}) == 1 and valid_links(sid) == 1  # NO second token
+    assert len(r["parent:phone"]["attempt_log"]) == 1  # SMS sent exactly once
     assert client.get(first_url.replace("https://app.alcovia.test", "")).status_code == 200
 
 
 def test_worker_crash_mid_job_lease_recovery(client, monkeypatch):
     sid = enroll()
     real, n = OL.notify, []
+
     def crash_second(*a, **k):
         n.append(1)
         if len(n) == 2:
             raise Crash()
         return real(*a, **k)
+
     monkeypatch.setattr(OL, "notify", crash_second)
     with pytest.raises(Crash):
         worker.tick()
@@ -165,7 +171,7 @@ def test_worker_crash_mid_job_lease_recovery(client, monkeypatch):
 
 # ---------- contact problems / independence ----------
 def test_invalid_parent_phone_email_still_goes_and_student_needs_attention(client):
-    sid = enroll(phone="+919810000000")           # ends in 0000 = invalid number in the mock
+    sid = enroll(phone="+919810000000")  # ends in 0000 = invalid number in the mock
     drain()
     r = rows(sid)
     assert r["parent:email"]["status"] == "delivered" and r["cro"]["status"] == "delivered"
@@ -208,14 +214,16 @@ def test_all_parent_channels_failing_does_not_block_cro(client):
 def test_one_message_failing_to_queue_does_not_stop_the_others(client, monkeypatch):
     sid = enroll()
     real = OL.notify
+
     def flaky(student_id, recipient, kind, template, key, **kw):
         if key.endswith("parent:phone"):
             raise RuntimeError("db hiccup")
         return real(student_id, recipient, kind, template, key, **kw)
+
     monkeypatch.setattr(OL, "notify", flaky)
     with pytest.raises(RuntimeError):
         OL.send_onboarding_link(sid)
-    assert set(rows(sid)) == {"parent:email", "cro"}              # the others were queued before the error surfaced
+    assert set(rows(sid)) == {"parent:email", "cro"}  # the others were queued before the error surfaced
     assert db.get_db().students.find_one({"_id": sid}).get("link_sent_at") is None
     monkeypatch.undo()
     OL.send_onboarding_link(sid)
@@ -228,6 +236,7 @@ def test_one_message_failing_to_queue_does_not_stop_the_others(client, monkeypat
 # ---------- failure / misc ----------
 def test_unknown_student_fails_clearly(client):
     from bson import ObjectId
+
     ghost = ObjectId()
     with pytest.raises(LookupError, match="not found"):
         OL.send_onboarding_link(ghost)
@@ -240,9 +249,10 @@ def test_unknown_student_fails_clearly(client):
 
 def test_goes_out_immediately_even_in_quiet_hours(client):
     from app.core import timeutil
+
     ist = timeutil.to_ist(timeutil.now())
     target = ist.replace(hour=22, minute=0, second=0, microsecond=0)
-    timeutil.advance(minutes=int(((target - ist).total_seconds() % 86400) // 60) + 1)    # now ~22:00 IST (quiet hours)
+    timeutil.advance(minutes=int(((target - ist).total_seconds() % 86400) // 60) + 1)  # now ~22:00 IST (quiet hours)
     assert timeutil.to_ist(timeutil.now()).hour == 22
     sid = enroll()
     drain()
