@@ -20,7 +20,8 @@ export default function LoginScreen({ onLogin, busy, error }: { onLogin: (id: st
         <Text style={s.h1}>Welcome 👋</Text>
         <Text style={s.hint}>Dev login: paste your student id</Text>
         <TextInput style={[s.input, focus && s.inputFocus]} value={id} onChangeText={setId} autoCapitalize="none" autoCorrect={false}
-          placeholder="student id" placeholderTextColor={colors.muted} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} />
+          placeholder="student id" placeholderTextColor={colors.muted} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} returnKeyType="go"
+          onSubmitEditing={() => { if (!busy && id.trim()) onLogin(id.trim()); }} />
         {error ? <ErrorBanner message={error} /> : null}
         <PrimaryButton title={busy ? "Signing in..." : "Continue"} busy={busy} disabled={id.trim().length === 0} onPress={() => onLogin(id.trim())} />
       </Card>

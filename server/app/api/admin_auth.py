@@ -20,7 +20,7 @@ def login_form(request: Request):
 async def login(request: Request):
     form = await read_form(request)
     if not security.password_ok(form.get("password")):
-        return templates.TemplateResponse(request, "login.html", {"error": "Wrong password"}, status_code=401)
+        return templates.TemplateResponse(request, "login.html", {"error": "Wrong password. Please try again."}, status_code=401)
     resp = RedirectResponse("/admin", status_code=303)  # fixed target: no open redirect
     resp.set_cookie(security.SESSION_COOKIE, security.issue_session(), max_age=security.SESSION_TTL_SECONDS, httponly=True, samesite="strict", secure=request.url.scheme == "https", path="/admin")
     return resp

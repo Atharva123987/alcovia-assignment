@@ -4,7 +4,7 @@ import { ApiError, Progress } from "../api/client";
 import { ErrorBanner, OptionCard, PrimaryButton, ProgressBar, TextButton } from "../ui/components";
 import Screen from "../ui/Screen";
 import { colors, radius, space } from "../ui/theme";
-import { Draft, initialDraft, lastAnswerKey, progressLabel, submittable, toggle } from "../viewModel";
+import { Draft, initialDraft, lastAnswerKey, progressLabel, questionNumber, submittable, toggle } from "../viewModel";
 
 type Api = {
   next: (edit?: string) => Promise<Progress>;
@@ -77,9 +77,9 @@ export default function OnboardingScreen({ api }: { api: Api }) {
       ) : (
         <>
           <View style={s.top}>
-            <Text style={s.step}>Question {p.answered_count + 1}</Text>
+            <Text style={s.step}>Question {questionNumber(p)}</Text>
             {/* The tree length is rule-driven and unknown up front, so the bar fills with diminishing steps, never claims a total. */}
-            <ProgressBar fraction={p.answered_count / (p.answered_count + 3)} />
+            <ProgressBar fraction={(questionNumber(p) - 1) / (questionNumber(p) + 2)} />
           </View>
           <Text style={s.h1}>{q.text}</Text>
           {q.type === "multi_choice" ? <Text style={s.sub}>Select all that apply</Text> : null}

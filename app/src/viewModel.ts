@@ -32,3 +32,10 @@ export function progressLabel(p: Progress): string {
 export function lastAnswerKey(p: Progress): string | null {
   return p.answers.length ? p.answers[p.answers.length - 1].key : null;
 }
+
+/** 1-based number shown in the header: an already-answered question (re-opened with Back) keeps its own position. */
+export function questionNumber(p: Progress): number {
+  const key = p.question?.key;
+  const i = key ? p.answers.findIndex((a) => a.key === key) : -1;
+  return i >= 0 ? i + 1 : p.answers.length + 1;
+}

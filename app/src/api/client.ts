@@ -25,6 +25,16 @@ export class ApiError extends Error {
 
 type Fetch = typeof fetch;
 
+// Plain-language fallback when the server sends no readable message (e.g. a 422 validation list or an HTML error page).
+function friendly(status: number): string {
+  if (status === 401) return "The app could not be verified with the server. Please contact support.";
+  if (status === 403) return "Please sign in first.";
+  if (status === 404) return "We could not find that student id. Check it and try again.";
+  if (status === 422) return "That does not look right. Check what you entered and try again.";
+  if (status >= 500) return "The server had a problem. Please try again in a moment.";
+  return "Something went wrong. Please try again.";
+}
+
 export function createClient(baseUrl: string, secret: string, fetchImpl: Fetch = fetch) {
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
     let res: Response;
@@ -37,7 +47,7 @@ export function createClient(baseUrl: string, secret: string, fetchImpl: Fetch =
       throw new ApiError(0, "Cannot reach the server. Check your connection and try again.");
     }
     if (!res.ok) {
-      let detail = `Request failed (${res.status})`;
+      let detail = friendly(res.status);
       try {
         const body = await res.json();
         if (typeof body.detail === "string") detail = body.detail;
