@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ..core.security import require_admin
-from ..services import payments
+from ..services import app_events, payments
 
 router = APIRouter(prefix="/admin/dev", dependencies=[Depends(require_admin)])
 
@@ -28,3 +28,20 @@ def simulate_payment(body: SimulatePayment | None = None):
     signature = payments.sign(raw)
     status, result = payments.handle_payment_webhook(raw, signature)
     return {"webhook_status": status, "result": result, "signature": signature, "payload": raw.decode()}
+
+
+class SimulateFirstLogin(BaseModel):
+    student_id: str
+
+
+@router.post("/simulate-first-login")
+def simulate_first_login(body: SimulateFirstLogin):
+    """Same service function the app endpoint calls (POST /api/app/first-login), without the app secret."""
+    from bson import ObjectId
+    from fastapi import HTTPException
+    if not ObjectId.is_valid(body.student_id) or len(body.student_id) != 24:
+        raise HTTPException(status_code=422, detail="student_id is not valid")
+    try:
+        return app_events.record_first_login(ObjectId(body.student_id), "admin-simulated")
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Unknown student")

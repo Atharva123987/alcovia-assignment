@@ -9,6 +9,7 @@ from app.core.timeutil import IST
 from app.main import app
 from app.services import escalation as E
 from app.services import form_reminders as FR
+from app.services import reminders as R
 from app.services.enrollment import enroll_student
 from app.services.notify import attention_items, student_needs_attention
 from app.workers import worker
@@ -114,7 +115,7 @@ def test_hook_called_twice_sends_one_escalation_and_writes_the_fact_once(client)
     sid = enroll()
     run_reminders(sid)
     at = student(sid)["escalations"]["form"]["at"]
-    assert FR.on_reminders_exhausted(student(sid), "form") is None and E.escalate(sid, "form") == "already"
+    assert R.on_reminders_exhausted(student(sid), "form") is None and E.escalate(sid, "form") == "already"
     assert len(esc_rows(sid)) == 1 and student(sid)["escalations"]["form"]["at"] == at
 
 
@@ -185,11 +186,11 @@ def test_completed_between_last_reminder_send_and_escalation(client, monkeypatch
     run_reminders(sid, steps=5)                                        # 5 reminders sent
     j = db.get_db().jobs.find_one({"dedupe_key": f"form_reminder:{sid}:6"})
     set_now(max(j["run_at"], timeutil.now()) + timedelta(minutes=1))
-    real = FR.on_reminders_exhausted
+    real = R.on_reminders_exhausted
     def complete_then_hook(s, kind="form"):
         db.get_db().students.update_one({"_id": s["_id"]}, {"$set": {"form_completed_at": timeutil.now()}})
         real(s, kind)
-    monkeypatch.setattr(FR, "on_reminders_exhausted", complete_then_hook)
+    monkeypatch.setattr(R, "on_reminders_exhausted", complete_then_hook)
     drain(); drain()
     assert student(sid)["form_reminders_sent"] == 6 and esc_rows(sid) == [] and not student_needs_attention(sid)
 
@@ -233,7 +234,7 @@ def test_max_reminders_of_one(client):
 # ---------- generic kind ----------
 def test_install_kind_through_the_generic_function(client):
     sid = enroll()
-    db.get_db().students.update_one({"_id": sid}, {"$set": {"install_reminders_sent": 6, "apk_sent_at": timeutil.now() - timedelta(hours=50)}})
+    db.get_db().students.update_one({"_id": sid}, {"$set": {"install_reminders_sent": 6, "app_link_sent_at": timeutil.now() - timedelta(hours=50)}})
     assert E.escalate(sid, "install") == "sent" and E.escalate(sid, "install") == "already"
     drain()
     rows = [r for r in esc_rows(sid) if r["idempotency_key"].endswith(":install")]

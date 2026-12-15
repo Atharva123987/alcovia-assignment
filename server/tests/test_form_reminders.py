@@ -9,6 +9,7 @@ from app.core import timeutil
 from app.core.timeutil import IST
 from app.main import app
 from app.services import form_reminders as FR
+from app.services import reminders as R
 from app.services import onboarding_link as OL
 from app.services.enrollment import enroll_student
 from app.services.links import resolve_link
@@ -128,7 +129,7 @@ def test_next_reminder_falling_into_quiet_hours_is_pushed(client):
 
 def test_full_cadence_every_4_hours_until_max_then_stops(client, monkeypatch):
     called = []
-    monkeypatch.setattr(FR, "on_reminders_exhausted", lambda s, kind="form": called.append((s["_id"], kind)))
+    monkeypatch.setattr(R, "on_reminders_exhausted", lambda s, kind="form": called.append((s["_id"], kind)))
     sid = enroll(at=ist(8, 5))
     t = ist(8, 5)
     for k in range(1, 8):
@@ -207,15 +208,15 @@ def test_crash_after_sending_before_counting_then_restart_sends_once(client, mon
     sid = enroll(at=ist(10))
     set_now(ist(14, 5))
     # crash the worker inside the handler right after the messages were queued, before the counter moves
-    orig_schedule = FR.schedule_next_form_reminder
+    orig_schedule = R.schedule_next
     def boom(*a, **k):
         raise Crash()
-    monkeypatch.setattr(FR, "schedule_next_form_reminder", boom)
+    monkeypatch.setattr(R, "schedule_next", boom)
     with pytest.raises(Crash):
         worker.tick(worker_id="w1")
     assert student(sid)["form_reminders_sent"] == 1               # counted, next not yet scheduled
     assert job(sid, 1)["status"] == "running" and job(sid, 2) is None
-    monkeypatch.setattr(FR, "schedule_next_form_reminder", orig_schedule)
+    monkeypatch.setattr(R, "schedule_next", orig_schedule)
     db.get_db().jobs.update_one({"dedupe_key": f"form_reminder:{sid}:1"}, {"$set": {"lease_until": timeutil.real_now() - timedelta(seconds=1)}})
     drain(); drain()                                              # "new worker" over the same DB recovers the lease
     assert student(sid)["form_reminders_sent"] == 1 and len(reminders(sid)) == 3
@@ -226,15 +227,15 @@ def test_crash_after_sending_before_counting_then_restart_sends_once(client, mon
 def test_crash_after_messages_queued_before_counter_does_not_duplicate(client, monkeypatch):
     sid = enroll(at=ist(10))
     set_now(ist(14, 5))
-    real = FR._send
+    real = R._send
     def send_then_crash(*a, **k):
         real(*a, **k)
         raise Crash()
-    monkeypatch.setattr(FR, "_send", send_then_crash)
+    monkeypatch.setattr(R, "_send", send_then_crash)
     with pytest.raises(Crash):
         worker.tick(worker_id="w1")
     assert student(sid).get("form_reminders_sent", 0) == 0 and len(reminders(sid)) == 3
-    monkeypatch.setattr(FR, "_send", real)
+    monkeypatch.setattr(R, "_send", real)
     db.get_db().jobs.update_one({"dedupe_key": f"form_reminder:{sid}:1"}, {"$set": {"lease_until": timeutil.real_now() - timedelta(seconds=1)}})
     drain(); drain()
     assert student(sid)["form_reminders_sent"] == 1 and len(reminders(sid)) == 3
@@ -267,7 +268,7 @@ def test_max_reminders_lowered_mid_flow_stops_without_sending(client):
 
 def test_max_reminders_of_one_exhausts_after_first(client, monkeypatch):
     called = []
-    monkeypatch.setattr(FR, "on_reminders_exhausted", lambda s, kind="form": called.append(kind))
+    monkeypatch.setattr(R, "on_reminders_exhausted", lambda s, kind="form": called.append(kind))
     sid = enroll(at=ist(10))
     db.get_db().settings.update_one({"_id": "config"}, {"$set": {"max_reminders": 1}})
     set_now(ist(14, 5)); drain(); drain()
