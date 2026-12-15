@@ -4,7 +4,7 @@ from pymongo.database import Database
 
 COLLECTIONS = [
     "students", "cros", "trigger_events", "onboarding_links", "jobs", "notifications",
-    "settings", "templates", "question_nodes", "answers", "app_events", "engagement_events",
+    "settings", "templates", "question_nodes", "answers", "llm_phrasings", "app_events", "engagement_events",
 ]
 
 # (collection, keys, options). Unique indexes double as the idempotency backstop for later tasks.
@@ -26,6 +26,7 @@ INDEXES = [
     ("templates", [("key", ASCENDING)], {"unique": True}),
     ("question_nodes", [("key", ASCENDING)], {"unique": True}),
     ("answers", [("student_id", ASCENDING), ("question_key", ASCENDING)], {"unique": True}),
+    ("llm_phrasings", [("student_id", ASCENDING), ("question_key", ASCENDING), ("ctx", ASCENDING), ("text_hash", ASCENDING)], {"unique": True}),
     ("app_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
     # one first_login / installed row per student, however often the app calls
     ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)],
