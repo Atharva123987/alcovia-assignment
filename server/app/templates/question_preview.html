@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Preview{% endblock %}
+{% block body %}
+<h2>Preview the flow</h2>
+<p>Pick answers and press Preview. Read-only dry run: nothing is saved, students are not affected. Questions that would not be asked are greyed out.</p>
+<form method="get" action="/admin/questions/preview">
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%">
+{% for r in rows %}
+<tr style="{{ '' if r.eligible else 'color:#999' }}">
+ <td><code>{{ r.n.key }}</code></td><td>{{ r.n.text }}</td>
+ <td>{% if r.eligible %}{% if r.next %}<strong>NEXT</strong>{% elif r.answer is not none %}answered{% endif %}{% else %}not asked{% endif %}</td>
+ <td>{% if r.n.type != "text" %}<select name="a_{{ r.n.key }}"><option value="">(no answer)</option>
+   {% for o in r.n.options %}<option value="{{ o.value }}" {% if r.answer == o.value or (r.answer is sequence and r.answer is not string and o.value in r.answer) %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>{% else %}free text{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+<p><button>Preview</button> {% if done %}<strong>Done: no more questions.</strong>{% endif %} <a href="/admin/questions">Back</a></p>
+</form>
+{% endblock %}

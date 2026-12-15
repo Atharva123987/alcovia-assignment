@@ -13,6 +13,8 @@ for choice questions, referenced values must be among that question's option val
 import re
 from datetime import datetime
 
+from pymongo import UpdateOne
+
 from ..core import timeutil
 
 
@@ -202,6 +204,34 @@ def delete_node(key: str) -> bool:
     if users:
         _fail(f"cannot delete {key!r}: used in the conditions of {', '.join(users)}")
     return get_db().question_nodes.delete_one({"key": key}).deleted_count == 1
+
+
+def move_node(key: str, direction: str) -> bool:
+    """Swap `order` with the neighbouring question (up = earlier). The whole tree is validated BEFORE anything is
+    written, so a move that would create a forward reference (e.g. a question above the one its condition uses) is
+    rejected and nothing changes. Returns False if already first/last."""
+    if direction not in ("up", "down"):
+        _fail("direction must be up or down")
+    nodes = list_nodes()
+    i = next((n for n, x in enumerate(nodes) if x["key"] == key), None)
+    if i is None:
+        _fail(f"unknown question {key!r}")
+    j = i - 1 if direction == "up" else i + 1
+    if not 0 <= j < len(nodes):
+        return False
+    a, b = nodes[i], nodes[j]
+    swapped = [dict(n) for n in nodes]
+    swapped[i]["order"], swapped[j]["order"] = b["order"], a["order"]
+    validate_tree(swapped)
+    col, t = get_db().question_nodes, timeutil.now()
+    col.bulk_write([UpdateOne({"key": a["key"]}, {"$set": {"order": b["order"], "updated_at": t}}),
+                    UpdateOne({"key": b["key"]}, {"$set": {"order": a["order"], "updated_at": t}})], ordered=True)
+    return True
+
+
+def answered_count(key: str) -> int:
+    """How many students have a stored answer for this question (edits never delete them)."""
+    return get_db().answers.count_documents({"question_key": key})
 
 
 def _o(*pairs):

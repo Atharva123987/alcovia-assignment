@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Questions{% endblock %}
+{% block body %}
+<h2>Onboarding questions</h2>
+<p>Students are asked these in order; a question appears only if its <em>show if</em> holds and its <em>exclude if</em> does not.
+Changes apply immediately. <a href="/admin/questions/new">Add a question</a> · <a href="/admin/questions/preview">Preview the flow</a></p>
+{% if error %}<p role="alert" style="color:#b00020">{{ error }}</p>{% endif %}
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%">
+<tr><th>Order</th><th>Key / text</th><th>Type, options</th><th>Show if</th><th>Exclude if</th><th>Active</th><th></th></tr>
+{% for n in nodes %}
+<tr>
+ <td>{{ n.order }}</td>
+ <td><a href="/admin/questions/{{ n.key }}"><code>{{ n.key }}</code></a><br>{{ n.text }}</td>
+ <td>{{ n.type }}{% if n.options %}<br><small>{% for o in n.options %}{{ o.value }}={{ o.label }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</td>
+ <td><small>{{ n.show_if|cond }}</small></td>
+ <td><small>{{ n.exclude_if|cond }}</small></td>
+ <td>{{ "yes" if n.active else "no" }}</td>
+ <td style="white-space:nowrap">
+  <form method="post" action="/admin/questions/{{ n.key }}/move" style="display:inline"><input type="hidden" name="direction" value="up"><button {% if loop.first %}disabled{% endif %}>Move up</button></form>
+  <form method="post" action="/admin/questions/{{ n.key }}/move" style="display:inline"><input type="hidden" name="direction" value="down"><button {% if loop.last %}disabled{% endif %}>Move down</button></form>
+  <form method="post" action="/admin/questions/{{ n.key }}/delete" style="display:inline"><button {% if refs[n.key] %}title="Used by: {{ refs[n.key]|join(', ') }}"{% endif %}>Delete</button></form>
+ </td>
+</tr>
+{% else %}<tr><td colspan="7">No questions: students finish onboarding immediately.</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

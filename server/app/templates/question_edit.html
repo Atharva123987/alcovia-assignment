@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ "Add" if is_new else "Edit" }} question{% endblock %}
+{% block body %}
+<h2>{{ "Add a question" if is_new else "Edit question" }}</h2>
+{% if error %}<p role="alert" style="color:#b00020">{{ error }}</p>{% endif %}
+{% if not is_new %}<p><small>{{ answered }} student(s) have answered this question. Editing it never deletes their answers; the engine just re-evaluates which answers still apply.</small></p>{% endif %}
+<form method="post" action="/admin/questions">
+  <input type="hidden" name="mode" value="{{ 'new' if is_new else 'edit' }}">
+  <p><label>Key (lowercase letters, digits, _; cannot be changed later)<br>
+    <input name="key" value="{{ v.key }}" size="30" {% if not is_new %}readonly{% endif %}></label></p>
+  <p><label>Question text<br><input name="text" value="{{ v.text }}" size="70" maxlength="300"></label></p>
+  <p><label>Type<br><select name="type">{% for t in types %}<option value="{{ t }}" {% if v.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label></p>
+  <p><label>Options, one per line as <code>value|Label</code> (choice types only; at least 2)<br>
+    <textarea name="options" rows="5" cols="60">{{ v.options }}</textarea></label></p>
+  <p><label>Order (a unique whole number; questions are asked lowest first)<br><input name="order" value="{{ v.order }}" size="6"></label></p>
+  <p><label>Show if (JSON, optional)<br><textarea name="show_if" rows="4" cols="60">{{ v.show_if }}</textarea></label></p>
+  <p><label>Exclude if (JSON, optional)<br><textarea name="exclude_if" rows="3" cols="60">{{ v.exclude_if }}</textarea></label></p>
+  <p><label><input type="checkbox" name="active" {% if v.active %}checked{% endif %}> Active</label></p>
+  <button>Save</button> <a href="/admin/questions">Cancel</a>
+</form>
+<h3>Condition format</h3>
+<pre>{"q": "exam_prep", "op": "eq", "value": "yes"}            ops: eq, ne, in, not_in, answered, not_answered
+{"all": [cond, cond]}   {"any": [cond, cond]}   {"not": cond}
+in / not_in take a list: {"q": "grade", "op": "in", "value": ["11", "12"]}
+answered / not_answered take no value. For multi-choice questions eq means "the selected list contains the value".</pre>
+<p>A condition may only use questions that come EARLIER in order, with option values that exist.</p>
+<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse"><tr><th>Question key</th><th>Option values</th></tr>
+{% for h in help %}<tr><td><code>{{ h.key }}</code></td><td>{{ h['values']|join(', ') or "(free text)" }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

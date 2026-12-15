@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api import admin, app_api, app_onboarding, admin_auth, clock, dev, health, onboard, pipeline, settings, trials, webhooks
+from .api import admin, admin_questions, app_api, app_onboarding, admin_auth, clock, dev, health, onboard, pipeline, settings, trials, webhooks
 from .services import app_link, form_reminders, install_reminders, notify, onboarding_link, reminders  # noqa: F401  (register the job handlers)
 from .core.config import cors_origins, worker_enabled
 from .workers import worker
@@ -55,6 +55,8 @@ app.include_router(settings.router)
 app.include_router(app_api.router)
 app.include_router(app_onboarding.router)
 app.include_router(pipeline.router)
+app.include_router(admin_questions.router)
+app.include_router(admin_questions.api)
 
 
 @app.exception_handler(RequestValidationError)

@@ -73,7 +73,7 @@ def test_after_max_reminders_exactly_one_cro_escalation_and_no_more_parent_remin
     assert student(sid)["form_reminders_sent"] == 6
     rows = esc_rows(sid)
     assert len(rows) == 1 and rows[0]["idempotency_key"] == f"escalation:{sid}:form" and rows[0]["recipient_role"] == "cro" and rows[0]["status"] == "delivered"
-    assert len(reminder_rows(sid)) == 18 and not any("7:" in r["idempotency_key"] for r in reminder_rows(sid))
+    assert len(reminder_rows(sid)) == 18 and not any(r["idempotency_key"].split(":")[2] == "7" for r in reminder_rows(sid))   # (a bare "7:" also matched ids ending in 7)
     assert db.get_db().jobs.count_documents({"type": "form_reminder"}) == 6
     fact = student(sid)["escalations"]["form"]
     assert fact["reminders_sent"] == 6 and fact["at"] is not None
