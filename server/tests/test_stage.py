@@ -242,7 +242,7 @@ def test_endpoint_query_count_does_not_grow_with_students(client, monkeypatch):
     timeutil.reset()
     for i in range(12):
         enroll_student("trial", f"trial:n{i}", {"name": "P", "phone": "+919811112345", "email": ""}, {"name": f"S{i}", "phone": ""})
-    import app.api.pipeline as P
+    import app.services.pipeline as P
     calls = []
     class Wrap:
         def __init__(self, c): self.c = c

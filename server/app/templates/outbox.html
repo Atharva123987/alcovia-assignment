@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_notif_rows.html" import badge, body, attempts %}
+{% block title %}Outbox{% endblock %}
+{% block body %}
+<h2>Outbox <small style="font-weight:normal;color:#666">({{ d.total }} messages, newest first)</small></h2>
+<form method="get" action="/admin/outbox" style="margin-bottom:1rem">
+  <select name="status"><option value="">Any status</option>{% for s in statuses %}<option value="{{ s }}" {% if f.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <select name="channel"><option value="">Any channel</option>{% for c in ["sms", "whatsapp", "email"] %}<option value="{{ c }}" {% if f.channel == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <input name="template" value="{{ f.template or '' }}" placeholder="template key" size="20">
+  <input name="student" value="{{ f.student or '' }}" placeholder="student id" size="26">
+  <input name="q" value="{{ f.q }}" placeholder="text in message or recipient" size="24">
+  <button>Filter</button> <a href="/admin/outbox">Reset</a>
+</form>
+{% if d.total == 0 %}
+<p>{% if f.status or f.channel or f.template or f.student or f.q %}No messages match these filters. <a href="/admin/outbox">Clear</a>{% else %}The outbox is empty: nothing has been sent yet.{% endif %}</p>
+{% else %}
+<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%">
+<tr><th>Time (IST)</th><th>Student</th><th>To</th><th>Channel</th><th>Template</th><th>Status</th><th>Attempts</th><th>Message</th></tr>
+{% for n in d.notifications %}
+<tr>
+ <td>{{ n.created_at_ist or '-' }}</td>
+ <td>{% if n.student_id %}<a href="/admin/students/{{ n.student_id }}">{{ n.student_name or n.student_id }}</a>{% else %}-{% endif %}</td>
+ <td>{{ n.recipient_role or '-' }}<br><small>{{ n.recipient or '-' }}</small></td>
+ <td>{{ n.channel or '-' }}</td>
+ <td>{{ n.template_key or '-' }}</td>
+ <td>{{ badge(n.status) }}{% if n.failure_reason %}<br><small>{{ n.failure_reason }}</small>{% endif %}</td>
+ <td>{{ attempts(n) }}</td>
+ <td>{{ body(n) }}</td>
+</tr>
+{% endfor %}
+</table>
+<p>Page {{ d.page }} of {{ d.pages }}
+ {% if d.page > 1 %}<a href="{{ link(page=d.page - 1) }}">Previous</a>{% endif %}
+ {% if d.page < d.pages %}<a href="{{ link(page=d.page + 1) }}">Next</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

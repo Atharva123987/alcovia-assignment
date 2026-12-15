@@ -1,33 +1,37 @@
-from collections import defaultdict
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from ..core import timeutil
-from ..core.security import require_admin
-from ..db import get_db
-from ..services import stage as stage_svc
-from ..services.notify import attention_items
-from ..services.settings import get_settings
+from ..core.security import require_admin, require_admin_page
+from ..services.pipeline import STAGE_NAMES, build_pipeline
+from .admin_auth import templates
 
 router = APIRouter(prefix="/admin/api", dependencies=[Depends(require_admin)])
+page_router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin_page)])
 
 
 @router.get("/students/stages")
-def student_stages():
-    """Read-only data source for the pipeline page (task 24): every student's DERIVED stage, how long they have been
-    in it, and why they need attention. Three queries in total, whatever the number of students."""
-    now = timeutil.now()
-    threshold = get_settings()["stuck_threshold_hours"] * 3600
-    docs = list(get_db().students.find({}, stage_svc.PROJECTION).sort("_id", -1))
-    problems = defaultdict(list)
-    for item in attention_items():
-        problems[item["student_id"]].append(item["problem"])
-    rows, counts = [], {name: 0 for name, _ in stage_svc.STAGES}
-    for s, info in zip(docs, stage_svc.stages_for(docs)):
-        counts[info.stage] += 1
-        stuck = info.stuck_for(now)
-        rows.append({"student_id": str(s["_id"]), "student_name": s.get("student_name"), "parent_name": s.get("parent_name"),
-                     "stage": info.stage, "stage_index": info.index, "stage_since": info.since.isoformat(), "stuck_for_seconds": int(stuck),
-                     "stuck": info.stage != "Onboarded" and stuck > threshold, "paused": info.paused, "inconsistent": info.inconsistent,
-                     "attention": sorted(set(problems.get(s["_id"], [])))})
-    return {"students": rows, "counts": counts, "now": now.isoformat()}
+async def student_stages(request: Request):
+    """JSON twin of the /admin page: same service, same filters (stage, attention, stuck, q, sort, page)."""
+    return await run_in_threadpool(build_pipeline, dict(request.query_params))
+
+
+@page_router.get("", response_class=HTMLResponse)
+async def pipeline_page(request: Request):
+    data = await run_in_threadpool(build_pipeline, dict(request.query_params))
+    f = data["filters"]
+
+    def link(**over):
+        q = {"stage": f["stage"], "attention": "1" if f["attention"] else None, "stuck": "1" if f["stuck"] else None,
+             "q": f["q"] or None, "sort": f["sort"] if f["sort"] != "stuck" else None, "page": None} | over
+        qs = urlencode({k: v for k, v in q.items() if v})
+        return "/admin" + (f"?{qs}" if qs else "")
+
+    return templates.TemplateResponse(request, "pipeline.html", {"d": data, "f": f, "stages": STAGE_NAMES, "link": link})
+
+
+@page_router.get("/")
+def pipeline_slash():
+    return RedirectResponse("/admin", status_code=303)

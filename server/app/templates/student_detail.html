@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_notif_rows.html" import badge, body, attempts %}
+{% block title %}{{ s.student_name }}{% endblock %}
+{% block body %}
+<p><a href="/admin">&larr; Pipeline</a></p>
+<h2>{{ s.student_name }} <small style="font-weight:normal;color:#666">student</small></h2>
+<table cellpadding="4" style="font-size:14px">
+<tr><td>Stage</td><td><strong>{{ s.stage }}</strong> since {{ s.stage_since_ist }}{% if s.stage != "Onboarded" %} ({{ (s.stuck_for_seconds // 3600) }}h {{ (s.stuck_for_seconds % 3600) // 60 }}m){% endif %}
+  {% if s.paused %}<span style="background:#eee;padding:1px 6px;border-radius:8px">paused</span>{% endif %}
+  {% if s.inconsistent %}<span style="background:#fff3cd;padding:1px 6px;border-radius:8px">inconsistent: missing {{ s.inconsistent|join(', ') }}</span>{% endif %}
+  {% for a in s.attention %}<span style="background:#fde0e0;color:#b00020;padding:1px 6px;border-radius:8px">{{ a }}</span> {% endfor %}</td></tr>
+<tr><td>Parent</td><td>{{ s.parent_name }} / {{ s.parent_phone or '-' }} / {{ s.parent_email or '-' }}</td></tr>
+<tr><td>Student phone</td><td>{{ s.student_phone or '-' }}</td></tr>
+<tr><td>Source / CRO</td><td>{{ s.source or '-' }} / {{ s.cro_name or s.cro_code or '-' }}</td></tr>
+<tr><td>Reminders</td><td>form {{ s.form_reminders }}, install {{ s.install_reminders }}</td></tr>
+<tr><td>Escalations</td><td>{% for k, e in s.escalations.items() %}{{ k }} at {{ e.at_ist or '-' }} (after {{ e.reminders_sent }} reminders){% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</td></tr>
+<tr><td>Timeline</td><td>created {{ s.created_at_ist or '-' }}<br>link sent {{ s.facts_ist.link_sent_at or '-' }}<br>form completed {{ s.facts_ist.form_completed_at or '-' }}<br>app link sent {{ s.facts_ist.app_link_sent_at or '-' }}<br>first app login {{ s.facts_ist.first_app_login_at or '-' }}<br>onboarded {{ s.facts_ist.onboarding_completed_at or '-' }}</td></tr>
+</table>
+
+{% if flash %}<p role="status" style="padding:6px 10px;border-radius:6px;background:{{ '#fde0e0' if flash_error else '#e0f5e4' }}">{{ flash }}</p>{% endif %}
+<h3>Actions</h3>
+<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+{% if s.paused %}
+ <form method="post" action="/admin/students/{{ s.student_id }}/resume"><button>Resume automation</button></form>
+ <span><strong>Paused</strong> since {{ s.paused_at_ist or '-' }}: reminders and nudges are not sending.</span>
+{% else %}
+ <form method="post" action="/admin/students/{{ s.student_id }}/pause"><button>Pause automation</button></form>
+{% endif %}
+{% if s.resend.step %}
+ <form method="post" action="/admin/students/{{ s.student_id }}/resend"><input type="hidden" name="click_token" value="{{ click_token }}"><button>Resend current step</button> <small>{{ s.resend.label }}</small></form>
+{% else %}<span><small>Resend current step: {{ s.resend.label }} ({{ s.resend.stage }})</small></span>{% endif %}
+</div>
+<h4>Admin actions</h4>
+{% if d.actions %}<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr><th>Time (IST)</th><th>Action</th><th>Detail</th></tr>
+{% for a in d.actions %}<tr><td>{{ a.at_ist or '-' }}</td><td>{{ a.action }}</td><td>{{ a.detail }}</td></tr>{% endfor %}</table>{% else %}<p>No admin actions yet.</p>{% endif %}
+
+<h3>Upcoming and failed jobs</h3>
+{% if d.upcoming %}
+<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%">
+<tr><th>Job</th><th>Status</th><th>Runs at (IST)</th><th>Attempts</th><th>Last error</th></tr>
+{% for j in d.upcoming %}<tr><td>{{ j.type }}{% if j.n %} #{{ j.n }}{% endif %}</td><td>{{ badge('failed' if j.status == 'failed' else j.status) }}{% if j.status == 'failed' %} <a href="/admin/attention">needs attention</a>{% endif %}</td><td>{{ j.run_at_ist or '-' }}</td><td>{{ j.attempts }}/{{ j.max_attempts or '-' }}</td><td>{{ j.last_error or '-' }}</td></tr>{% endfor %}
+</table>
+{% else %}<p>Nothing scheduled.</p>{% endif %}
+
+<h3>Notification history <small style="font-weight:normal">({{ d.notifications|length }}; <a href="{{ base }}?order={{ 'desc' if d.order == 'asc' else 'asc' }}">{{ 'newest first' if d.order == 'asc' else 'oldest first' }}</a>)</small></h3>
+{% if not d.notifications %}<p>No notifications yet for this student.</p>{% else %}
+<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%">
+<tr><th>Time (IST)</th><th>Template</th><th>To</th><th>Final channel</th><th>Status</th><th>Attempts</th><th>Message</th></tr>
+{% for n in d.notifications %}
+<tr>
+ <td>{{ n.created_at_ist or '-' }}</td>
+ <td>{{ n.template_key or '-' }}<br><small>{{ n.kind or '-' }}{% if n.manual %} · <strong>manual resend</strong>{% endif %}</small></td>
+ <td>{{ n.recipient_role or '-' }}<br><small>{{ n.recipient or '-' }}</small></td>
+ <td>{{ n.channel or '-' }}</td>
+ <td>{{ badge(n.status) }}{% if n.failure_reason %}<br><small>{{ n.failure_reason }}</small>{% endif %}</td>
+ <td>{{ attempts(n) }}</td>
+ <td>{{ body(n) }}<small style="color:#888">{{ n.idempotency_key }}</small></td>
+</tr>
+{% endfor %}
+</table>
+{% endif %}
+{% endblock %}
