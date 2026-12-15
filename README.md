@@ -17,6 +17,27 @@ Admin: http://localhost:8000/admin (password = `ADMIN_PASSWORD` in `server/.env`
 
 App: `cd app; npm install; copy .env.example .env; npx expo start --web`, and set `CORS_ORIGINS=http://localhost:8081` in `server/.env`.
 
+## How the flow works
+1. **Payment or trial.** A payment (or an admin-granted trial) creates an enrollment and a parent onboarding link, sent immediately by SMS/WhatsApp/email (mocked into the outbox).
+2. **Parent onboarding.** The parent opens the link and fills the form. If they don't, reminders go out every 4h, only between 8 AM and 8 PM IST (quiet hours 8 PM-8 AM). After 6 reminders the system raises ONE CRO escalation so a human can call.
+3. **APK link.** Once the form is done, the APK link goes out, with install reminders until the student installs.
+4. **First login.** The first authenticated login in the student app marks the app as installed.
+5. **Adaptive onboarding questions.** Rules pick the next question from earlier answers; an LLM only rewords it (plain text if the LLM fails).
+6. **Daily study-log nudge.** After onboarding, the student gets a daily nudge to log their study.
+
+Admin panel pages: students (detail view with timeline and student id), outbox (all mocked messages), CRO escalations, and `/admin/demo`.
+
+**Demo tools** (`/admin/demo`): fast-forward the clock to trigger reminders, quiet hours, escalation and nudges without waiting, and simulate a payment to start a new enrollment.
+
+## Demo logins
+| What | URL | Credentials |
+|---|---|---|
+| Admin (live) | https://alcovia-api.onrender.com/admin/login | password `7nJe8tZIJzmRTA95yopZD2Iy` |
+| Student app (live) | https://alcovia-assignment-app.vercel.app | paste a student id from the admin student page, e.g. test student `6b2147838a2696a8b5487324` |
+| Admin (local) | http://localhost:8000/admin/login | password `admin` (or `ADMIN_PASSWORD` in `server/.env`) |
+
+The live API runs on Render's free tier and cold-starts in about 50s after idling. Open https://alcovia-api.onrender.com/health first and wait for it to respond before the demo.
+
 ## Assumptions
 - Enrollment identity is the trigger event id (payment or trial id): same phone, new payment = new enrollment.
 - 6 reminders every 4h, then ONE CRO escalation: long enough for a busy parent, short enough to call while the lead is warm.
