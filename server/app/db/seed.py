@@ -2,6 +2,7 @@
 from pymongo.database import Database
 
 from ..core.timeutil import now
+from ..services.question_tree import seed_questions
 from ..services.settings import DEFAULTS, OBSOLETE
 from ..services.templates import DEFAULT_TEMPLATES
 
@@ -22,3 +23,4 @@ def seed(db: Database) -> None:
     for key, value in DEFAULT_SETTINGS.items():  # a key added to the defaults later joins an existing doc; edits are never touched
         db.settings.update_one({"_id": "config", key: {"$exists": False}}, {"$set": {key: value}})
     db.settings.update_one({"_id": "config"}, {"$unset": {k: "" for k in OBSOLETE}})  # drop keys that no longer exist
+    seed_questions(db)
