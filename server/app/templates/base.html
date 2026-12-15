@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Alcovia admin{% endblock %}</title></head>
-<body style="font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem">
+<title>{% block title %}Alcovia admin{% endblock %}</title>{% include "_style.html" %}</head>
+<body>
 {% if nav is not defined or nav %}{% include "_nav.html" %}{% endif %}
+<div class="wrap{% if nav is defined and not nav %} narrow{% endif %}">
+{% if nav is defined and not nav %}<div class="card">{% endif %}
 {% block body %}{% endblock %}
+{% if nav is defined and not nav %}</div>{% endif %}
+</div>
 </body></html>

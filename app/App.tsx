@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { SafeAreaView } from "react-native";
 import { createClient } from "./src/api/client";
 import { API_BASE_URL, APP_SECRET } from "./src/config";
 import LoginScreen from "./src/screens/LoginScreen";
@@ -32,5 +31,5 @@ export default function App() {
     }
   }
 
-  return <SafeAreaView style={{ flex: 1 }}>{api ? <OnboardingScreen api={api} /> : <LoginScreen onLogin={login} busy={busy} error={error} />}</SafeAreaView>;
+  return api ? <OnboardingScreen api={api} /> : <LoginScreen onLogin={login} busy={busy} error={error} />;
 }

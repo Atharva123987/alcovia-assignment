@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Button, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApiError, Progress } from "../api/client";
+import { ErrorBanner, OptionCard, PrimaryButton, ProgressBar, TextButton } from "../ui/components";
+import Screen from "../ui/Screen";
+import { colors, radius, space } from "../ui/theme";
 import { Draft, initialDraft, lastAnswerKey, progressLabel, submittable, toggle } from "../viewModel";
 
 type Api = {
@@ -15,6 +18,7 @@ export default function OnboardingScreen({ api }: { api: Api }) {
   const [draft, setDraft] = useState<Draft>("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [focus, setFocus] = useState(false);
 
   const show = useCallback((next: Progress) => {
     setP(next);
@@ -41,54 +45,73 @@ export default function OnboardingScreen({ api }: { api: Api }) {
 
   if (!p) {
     return (
-      <View style={s.box}>
-        {busy ? <ActivityIndicator /> : null}
-        {error ? <><Text style={s.err}>{error}</Text><Button title="Retry" onPress={() => run(() => api.next())} /></> : null}
-      </View>
+      <Screen>
+        <View style={s.center}>
+          {busy ? <ActivityIndicator size="large" color={colors.primary} /> : null}
+          {error ? <ErrorBanner message={error} onRetry={() => run(() => api.next())} /> : null}
+        </View>
+      </Screen>
     );
   }
 
+  const finished = p.done || !q;
+  const footer = finished ? null : (
+    <>
+      {error ? <ErrorBanner message={error} onRetry={() => run(() => api.next())} /> : null}
+      <PrimaryButton title={busy ? "Saving..." : "Next"} busy={busy} disabled={value === null} onPress={() => run(() => api.answer(q.key, value as string | string[]))} />
+      {back ? <TextButton title="Back: change my last answer" disabled={busy} onPress={() => run(() => api.next(back))} /> : null}
+    </>
+  );
+
   return (
-    <ScrollView contentContainerStyle={s.box}>
-      <Text style={s.progress}>{progressLabel(p)}</Text>
-      {p.done || !q ? (
-        <>
+    <Screen footer={footer}>
+      {finished ? (
+        <View style={s.done}>
+          <View style={s.check}><Text style={s.checkMark}>✓</Text></View>
           <Text style={s.h1}>You&apos;re all set!</Text>
-          <Text>Thanks, we&apos;ll use your answers to tailor your plan.</Text>
-        </>
+          <Text style={s.sub}>Thanks, we&apos;ll use your answers to tailor your plan.</Text>
+          <Text style={s.pill}>{progressLabel(p)}</Text>
+          {error ? <ErrorBanner message={error} onRetry={() => run(() => api.next())} /> : null}
+          {back ? <TextButton title="Back: change my last answer" disabled={busy} onPress={() => run(() => api.next(back))} /> : null}
+        </View>
       ) : (
         <>
+          <View style={s.top}>
+            <Text style={s.step}>Question {p.answered_count + 1}</Text>
+            {/* The tree length is rule-driven and unknown up front, so the bar fills with diminishing steps, never claims a total. */}
+            <ProgressBar fraction={p.answered_count / (p.answered_count + 3)} />
+          </View>
           <Text style={s.h1}>{q.text}</Text>
+          {q.type === "multi_choice" ? <Text style={s.sub}>Select all that apply</Text> : null}
           {q.type === "text" ? (
-            <TextInput style={s.input} multiline maxLength={1000} value={typeof draft === "string" ? draft : ""} onChangeText={setDraft} />
+            <TextInput style={[s.input, focus && s.inputFocus]} multiline maxLength={1000} placeholder="Type your answer" placeholderTextColor={colors.muted}
+              onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} value={typeof draft === "string" ? draft : ""} onChangeText={setDraft} />
           ) : (
-            q.options.map((o) => {
-              const on = q.type === "multi_choice" ? (draft as string[]).includes(o.value) : draft === o.value;
-              return (
-                <Pressable key={o.value} accessibilityRole={q.type === "multi_choice" ? "checkbox" : "radio"} accessibilityState={{ checked: on }}
-                  style={[s.opt, on && s.optOn]} onPress={() => setDraft(q.type === "multi_choice" ? toggle(draft as string[], o.value) : o.value)}>
-                  <Text>{q.type === "multi_choice" ? (on ? "[x] " : "[ ] ") : on ? "(o) " : "( ) "}{o.label}</Text>
-                </Pressable>
-              );
-            })
+            <View style={s.opts}>
+              {q.options.map((o) => {
+                const multi = q.type === "multi_choice";
+                const on = multi ? (draft as string[]).includes(o.value) : draft === o.value;
+                return <OptionCard key={o.value} label={o.label} selected={on} multi={multi} onPress={() => setDraft(multi ? toggle(draft as string[], o.value) : o.value)} />;
+              })}
+            </View>
           )}
-          <Button title={busy ? "Saving..." : "Next"} disabled={busy || value === null} onPress={() => run(() => api.answer(q.key, value as string | string[]))} />
         </>
       )}
-      {error ? <Text style={s.err}>{error}</Text> : null}
-      {busy && p ? <ActivityIndicator /> : null}
-      {back ? <Button title="Back: change my last answer" disabled={busy} onPress={() => run(() => api.next(back))} /> : null}
-      {error ? <Button title="Retry" onPress={() => run(() => api.next())} /> : null}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  box: { padding: 24, gap: 12 },
-  h1: { fontSize: 22, fontWeight: "700" },
-  progress: { color: "#555" },
-  opt: { borderWidth: 1, borderColor: "#bbb", borderRadius: 8, padding: 12 },
-  optOn: { borderColor: "#2d6cdf", backgroundColor: "#eaf1ff" },
-  input: { borderWidth: 1, borderColor: "#bbb", borderRadius: 8, padding: 10, minHeight: 80 },
-  err: { color: "#b00020" },
+  center: { flex: 1, justifyContent: "center", gap: space.md },
+  top: { gap: space.sm, marginBottom: space.sm },
+  step: { color: colors.primary, fontSize: 13, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1 },
+  h1: { fontSize: 26, lineHeight: 33, fontWeight: "800", color: colors.text },
+  sub: { color: colors.muted, fontSize: 15 },
+  opts: { gap: space.sm, marginTop: space.sm },
+  input: { borderWidth: 2, borderColor: colors.border, borderRadius: radius.md, padding: space.md, minHeight: 120, fontSize: 16, color: colors.text, backgroundColor: colors.surface, textAlignVertical: "top" },
+  inputFocus: { borderColor: colors.primary },
+  done: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingVertical: space.xl },
+  check: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.success, alignItems: "center", justifyContent: "center" },
+  checkMark: { color: "#fff", fontSize: 52, fontWeight: "800" },
+  pill: { color: colors.primary, backgroundColor: colors.primarySoft, paddingVertical: 6, paddingHorizontal: space.md, borderRadius: radius.pill, fontWeight: "700", overflow: "hidden" },
 });

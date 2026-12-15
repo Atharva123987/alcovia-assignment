@@ -1,12 +1,13 @@
-<nav style="margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid #ddd;display:flex;gap:1rem;align-items:center">
-  <strong>Alcovia admin</strong>
-  <a href="/admin">Pipeline</a>
-  <a href="/admin/attention">Needs attention</a>
-  <a href="/admin/outbox">Outbox</a>
-  <a href="/admin/trials/new">Grant trial</a>
-  <a href="/admin/questions">Questions</a>
-  <a href="/admin/templates">Templates</a>
-  <a href="/admin/config">Settings</a>
-  <a href="/admin/demo">Demo tools</a>
+<nav class="topbar"><div class="in">
+  <span class="brand"><span class="logo">A</span>Alcovia admin</span>
+  {% set p = request.url.path if request is defined else "" %}
+  <a {% if p == "/admin" %}class="on"{% endif %} href="/admin">Pipeline</a>
+  <a {% if p.startswith("/admin/attention") %}class="on"{% endif %} href="/admin/attention">Needs attention</a>
+  <a {% if p.startswith("/admin/outbox") %}class="on"{% endif %} href="/admin/outbox">Outbox</a>
+  <a {% if p.startswith("/admin/trials") %}class="on"{% endif %} href="/admin/trials/new">Grant trial</a>
+  <a {% if p.startswith("/admin/questions") %}class="on"{% endif %} href="/admin/questions">Questions</a>
+  <a {% if p.startswith("/admin/templates") %}class="on"{% endif %} href="/admin/templates">Templates</a>
+  <a {% if p.startswith("/admin/config") %}class="on"{% endif %} href="/admin/config">Settings</a>
+  <a {% if p.startswith("/admin/demo") %}class="on"{% endif %} href="/admin/demo">Demo tools</a>
   <form method="post" action="/admin/logout" style="margin-left:auto"><button>Log out</button></form>
-</nav>
+</div></nav>
