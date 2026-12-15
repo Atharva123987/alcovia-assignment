@@ -6,7 +6,7 @@ Messages, each with its own idempotency key so a re-run never resends:
     app-link:<sid>:cro      "form completed, app link sent"
 Each is queued independently; if queueing one raises, the others are still queued and the job then raises so the
 queue retries (the keys make that safe). `app_link_sent_at` is the fact task 19 derives "awaiting app install" from
-and the schedule base for the install reminders (task 18); it is set once, after all messages are queued.
+and the schedule base for the install reminders (task 18, scheduled at the end of this handler); it is set once, after all messages are queued.
 No quiet-hours delay (the parent has just submitted the form) and no pause check, same as task 10."""
 from bson import ObjectId
 
@@ -38,7 +38,10 @@ def send_app_link(student_id) -> None:
     if errors:
         raise errors[0]
     db.students.update_one({"_id": student_id, "app_link_sent_at": {"$exists": False}}, {"$set": {"app_link_sent_at": timeutil.now()}})
-    # TODO task 18: schedule the first install reminder here, based on app_link_sent_at
+    after = db.students.find_one({"_id": student_id})
+    if not after.get("install_reminders_sent"):    # first install reminder: app_link_sent_at + interval (deduped, so re-runs are safe)
+        from .install_reminders import schedule_next_install_reminder
+        schedule_next_install_reminder(student_id, base=after["app_link_sent_at"])
 
 
 @register(APP_LINK_JOB)

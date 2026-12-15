@@ -291,12 +291,13 @@ def test_pending_form_reminder_stops_after_submit_end_to_end(client):
     r = client.post(p.replace("https://app.alcovia.test", ""), data=GOOD)
     assert r.status_code == 200 and student(sid)["form_completed_at"] is not None
     drain()                                                           # the APK messages (task 16) go out now
-    before = db.get_db().notifications.count_documents({})
+    NOT_INSTALL = {"idempotency_key": {"$not": {"$regex": "^install-reminder"}}}   # install reminders (task 18) legitimately start now
+    before = db.get_db().notifications.count_documents(NOT_INSTALL)
     set_now(datetime(2026, 12, 14, 14, 30, tzinfo=IST))
     drain()
     after = db.get_db().jobs.find_one({"dedupe_key": f"form_reminder:{sid}:1"})
     assert after["status"] == "done" and db.get_db().notifications.count_documents({"idempotency_key": {"$regex": "^form-reminder"}}) == 0
-    assert db.get_db().notifications.count_documents({}) == before and db.get_db().jobs.count_documents({"dedupe_key": f"form_reminder:{sid}:2"}) == 0
+    assert db.get_db().notifications.count_documents(NOT_INSTALL) == before and db.get_db().jobs.count_documents({"dedupe_key": f"form_reminder:{sid}:2"}) == 0
     set_now(datetime(2026, 12, 15, 12, 0, tzinfo=IST)); drain()
     assert db.get_db().notifications.count_documents({"idempotency_key": {"$regex": "^form-reminder"}}) == 0
 

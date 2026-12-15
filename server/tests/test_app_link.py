@@ -241,9 +241,10 @@ def test_end_to_end_payment_link_form_apk_and_pending_reminder_ends_quietly(clie
     assert r.status_code == 200
     drain()
     assert set(rows(sid)) == {"parent", "student", "cro"} and all(x["status"] == "delivered" for x in rows(sid).values())
-    before = db.get_db().notifications.count_documents({})
+    NOT_INSTALL = {"idempotency_key": {"$not": {"$regex": "^install-reminder"}}}   # install reminders (task 18) legitimately start now
+    before = db.get_db().notifications.count_documents(NOT_INSTALL)
     set_now(datetime(2026, 12, 14, 14, 30, tzinfo=IST))
     drain()
     assert db.get_db().jobs.find_one({"dedupe_key": f"form_reminder:{sid}:1"})["status"] == "done"
     assert db.get_db().notifications.count_documents({"idempotency_key": {"$regex": "^form-reminder"}}) == 0
-    assert db.get_db().notifications.count_documents({}) == before
+    assert db.get_db().notifications.count_documents(NOT_INSTALL) == before

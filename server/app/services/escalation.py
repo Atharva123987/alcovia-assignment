@@ -20,7 +20,7 @@ from .notify import notify
 
 KINDS = {  # kind -> template, the student field that means "resolved", where "stuck since" starts, reminder counter
     "form": {"template": "link_escalation_cro", "resolved": "form_completed_at", "since": "link_sent_at", "counter": "form_reminders_sent"},
-    "install": {"template": "install_escalation_cro", "resolved": "first_app_login_at", "since": "apk_sent_at", "counter": "install_reminders_sent"},
+    "install": {"template": "install_escalation_cro", "resolved": "first_app_login_at", "since": "app_link_sent_at", "counter": "install_reminders_sent"},
 }
 
 
