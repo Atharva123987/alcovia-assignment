@@ -83,6 +83,8 @@ def student_history(student_id: ObjectId, order: str = "asc") -> dict | None:
                "facts": facts, "facts_ist": {k: ist(s.get(k)) for k in facts}, "created_at_ist": ist(s.get("created_at"))}
     from .admin_actions import list_actions, resend_plan
     summary["resend"] = resend_plan(s)
+    from .engagement import summary as engagement_summary
+    summary["engagement"] = engagement_summary(s)
     return {"student": summary, "actions": list_actions(student_id), "notifications": [notification_view(r) for r in rows], "upcoming": [_job_view(j) for j in jobs], "order": "desc" if order == "desc" else "asc", "now": now.isoformat()}
 
 

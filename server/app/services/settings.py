@@ -13,14 +13,17 @@ DEFAULTS = {
     "quiet_start": "20:00",          # IST; no reminders from here ...
     "quiet_end": "08:00",            # ... until here (a due reminder is pushed to quiet_end, never skipped)
     "link_ttl_hours": 72,            # onboarding link lifetime
-    "inactivity_days": 1,            # days without a study log before the nudge ladder starts
+    "inactivity_days": 1,            # consecutive days without a study log (counting today) before nudges start; 1 = nudge from the first missed day
+    "study_nudge_time": "18:00",     # IST time of the daily study-log check (goes through quiet hours)
+    "study_parent_delay_hours": 1,   # student not logged this long after the student nudge -> nudge the parent (same day)
+    "study_cro_after_days": 3,       # consecutive missed days (up to yesterday) before the ONE CRO escalation per streak
     "stuck_threshold_hours": 24,     # a student sitting in one stage longer than this is "stuck"
     "apk_url": "https://alcovia.example/app.apk",
 }
 HOURLY = {"reminder_interval_hours": (168, "reminder_interval_hours"), "link_ttl_hours": (720, "link_ttl_hours"),
-          "stuck_threshold_hours": (720, "stuck_threshold_hours")}  # key -> (max, name); all must be > 0
-INTS = {"max_reminders": (1, 20), "inactivity_days": (1, 365)}
-TIMES = ("quiet_start", "quiet_end")
+          "stuck_threshold_hours": (720, "stuck_threshold_hours"), "study_parent_delay_hours": (24, "study_parent_delay_hours")}  # key -> (max, name); all must be > 0
+INTS = {"max_reminders": (1, 20), "inactivity_days": (1, 365), "study_cro_after_days": (1, 365)}
+TIMES = ("quiet_start", "quiet_end", "study_nudge_time")
 OBSOLETE = {"escalation_after": "the CRO escalation happens after max_reminders reminders, so set max_reminders",
             "quiet_start_hour": "use quiet_start (HH:MM)", "quiet_end_hour": "use quiet_end (HH:MM)"}  # stripped from stored docs at startup
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

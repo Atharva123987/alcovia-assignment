@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Template {{ t.key }}{% endblock %}
+{% block body %}
+<p><a href="/admin/templates">&larr; All templates</a></p>
+<h2>Template <code>{{ t.key }}</code></h2>
+{% if flash %}<p role="status" style="padding:6px 10px;border-radius:6px;background:#e0f5e4">{{ flash }}</p>{% endif %}
+{% for p in problems %}<p role="alert" style="color:#b00020">{{ p }}</p>{% endfor %}
+<p><small>Last edited: {{ t.updated_at|ist or 'never (seeded default)' }}{% if t.is_default %} · currently the default text{% endif %}.
+Plain text only (shown escaped). Up to {{ max_len }} characters. Edits change the NEXT message; sent messages are unchanged.</small></p>
+<p>Allowed placeholders: {% for a in t.allowed %}<code>{{ '{{' }}{{ a }}{{ '}}' }}</code> {% endfor %}</p>
+<form method="post" action="/admin/templates/{{ t.key }}">
+  <textarea name="body" rows="6" cols="80">{{ body }}</textarea><br>
+  <button name="action" value="save">Save</button>
+  <button name="action" value="preview">Preview</button>
+  <button name="action" value="reset" {% if t.is_default %}disabled{% endif %}>Reset to default</button>
+</form>
+{% if preview is not none %}<h3>Preview (sample data, not saved)</h3><pre style="white-space:pre-wrap;background:#f6f6f6;padding:8px">{{ preview }}</pre>{% endif %}
+<h3>Default text</h3><pre style="white-space:pre-wrap;background:#f6f6f6;padding:8px">{{ t.default }}</pre>
+{% endblock %}

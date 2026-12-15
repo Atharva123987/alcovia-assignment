@@ -1,6 +1,4 @@
 """Admin-only dev helpers (no real provider calls)."""
-import uuid
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
@@ -23,11 +21,8 @@ class SimulatePayment(BaseModel):
 def simulate_payment(body: SimulatePayment | None = None):
     """Builds a correctly signed payment.captured payload and runs it through the SAME handler the webhook uses."""
     b = body or SimulatePayment()
-    raw = payments.build_payload(b.payment_id or f"pay_{uuid.uuid4().hex[:14]}", parent_name=b.parent_name, parent_phone=b.parent_phone,
-                                 parent_email=b.parent_email, student_name=b.student_name, student_phone=b.student_phone)
-    signature = payments.sign(raw)
-    status, result = payments.handle_payment_webhook(raw, signature)
-    return {"webhook_status": status, "result": result, "signature": signature, "payload": raw.decode()}
+    return payments.simulate_payment(b.payment_id, parent_name=b.parent_name, parent_phone=b.parent_phone, parent_email=b.parent_email,
+                                     student_name=b.student_name, student_phone=b.student_phone)
 
 
 class SimulateFirstLogin(BaseModel):

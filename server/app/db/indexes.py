@@ -32,6 +32,9 @@ INDEXES = [
     ("app_events", [("student_id", ASCENDING), ("type", ASCENDING)],
      {"unique": True, "partialFilterExpression": {"type": {"$in": ["first_login", "installed"]}}}),
     ("engagement_events", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
+    # one study log per student per IST day (the server picks the date)
+    ("engagement_events", [("student_id", ASCENDING), ("type", ASCENDING), ("date", ASCENDING)],
+     {"unique": True, "partialFilterExpression": {"type": "study_log"}}),
     ("admin_actions", [("student_id", ASCENDING), ("at", DESCENDING)], {}),
     # one admin action per rendered resend button (double-click / double-submit protection)
     ("admin_actions", [("click_token", ASCENDING)], {"unique": True, "partialFilterExpression": {"click_token": {"$type": "string"}}}),

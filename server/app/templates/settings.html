@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h2>Settings</h2>
+{% if saved %}<p role="status" style="padding:6px 10px;border-radius:6px;background:#e0f5e4">Saved.</p>{% endif %}
+{% if errors._ %}{% for p in errors._ %}<p role="alert" style="color:#b00020">{{ p }}</p>{% endfor %}{% endif %}
+<p><small>A change affects only reminders scheduled AFTER you save; reminders already queued keep their time. Quiet hours are in IST. Nothing is saved if any value is invalid.
+The same settings are available as JSON at <code>/admin/settings</code> (admin header).</small></p>
+<form method="post" action="/admin/config">
+{% for key, meta in info.items() %}
+ <p><label><strong>{{ meta[0] }}</strong> <small>(<code>{{ key }}</code>, default {{ defaults[key] }})</small><br>
+  <input name="{{ key }}" value="{{ v.get(key, '') }}" size="{{ 50 if key == 'apk_url' else 12 }}"></label><br>
+  <small>{{ meta[1] }}</small>
+  {% for e in errors.get(key, []) %}<br><span role="alert" style="color:#b00020">{{ e }}</span>{% endfor %}</p>
+{% endfor %}
+ <button>Save settings</button>
+</form>
+<p><a href="/admin/demo">Demo tools (clock, simulate payment)</a></p>
+{% endblock %}

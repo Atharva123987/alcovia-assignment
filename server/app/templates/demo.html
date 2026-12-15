@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Demo tools{% endblock %}
+{% block body %}
+<h2>Demo tools <span style="background:#fff3cd;padding:1px 8px;border-radius:8px;font-size:13px">DEMO ONLY</span></h2>
+{% if message %}<p role="{{ 'status' if ok else 'alert' }}" style="padding:6px 10px;border-radius:6px;background:{{ '#e0f5e4' if ok else '#fde0e0' }}">{{ message }}
+ {% if student_id %}<a href="/admin/students/{{ student_id }}">Open student</a>{% endif %}</p>{% endif %}
+
+<h3>Clock (fast-forward)</h3>
+<p>App time: <strong>{{ now_ist }}</strong> · real time: {{ real_ist }} · offset {{ offset_ms }} ms</p>
+<form method="post" action="/admin/demo/clock" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+ {% for h in (1, 4, 12, 24) %}<button name="hours" value="{{ h }}">Advance +{{ h }}h</button>{% endfor %}
+ <button name="action" value="reset">Reset to real time</button>
+</form>
+
+<h3>Simulate a payment</h3>
+<form method="post" action="/admin/demo/payment">
+ <input type="hidden" name="payment_id" value="{{ payment_id }}">
+ {% for name, label in [("parent_name","Parent name"),("parent_phone","Parent phone"),("parent_email","Parent email"),("student_name","Student name"),("student_phone","Student phone (optional)")] %}
+ <p><label>{{ label }}<br><input name="{{ name }}" value="{{ f.get(name, '') }}" size="36"></label></p>{% endfor %}
+ <button>Simulate payment</button> <small>(goes through the real webhook handler; resubmitting this page's form is idempotent)</small>
+</form>
+
+<h3>Simulate first app login</h3>
+<form method="post" action="/admin/demo/first-login"><label>Student id <input name="student_id" size="30"></label> <button>Record first login</button></form>
+
+<h3>Study log and nudges</h3>
+<form method="post" action="/admin/demo/study-log"><label>Student id <input name="student_id" size="30"></label> <button>Simulate study log (today)</button></form>
+<form method="post" action="/admin/demo/study-nudges" style="margin-top:8px"><button>Run study nudges now</button> <small>(the daily check for today's IST date; safe to repeat, never double-sends)</small></form>
+
+<h3>Worker</h3>
+<form method="post" action="/admin/demo/worker"><button>Run worker now</button> <small>(the background loop already runs every few seconds; this runs due jobs immediately)</small></form>
+{% endblock %}
